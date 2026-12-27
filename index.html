@@ -71,26 +71,59 @@
   }
   #restart:active,#undo:active{background:rgba(30,48,78,.9);}
   #undo{display:none;color:#7dd3fc;border-color:rgba(125,211,252,.35);background:rgba(20,40,64,.9);}
-  #undo.show{display:block;}
+  #undo.show{display:inline-block;}
 
-  #next{
-    position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
-    padding:16px 38px;border-radius:16px;
+  /* 结算弹窗 */
+  #result{
+    position:fixed;inset:0;z-index:10;display:none;
+    align-items:center;justify-content:center;padding:20px;
+    background:rgba(3,6,12,.58);backdrop-filter:blur(2px);
+  }
+  #result.show{display:flex;}
+  #resCard{
+    width:min(340px,100%);padding:20px 20px 16px;border-radius:20px;
+    background:linear-gradient(180deg,rgba(17,28,48,.98),rgba(9,16,30,.98));
+    border:1px solid rgba(120,170,255,.28);
+    box-shadow:0 20px 60px rgba(0,0,0,.55);
+    animation:pop .28s cubic-bezier(.2,1.3,.4,1);
+  }
+  #resTitle{font-size:18px;font-weight:800;letter-spacing:.5px;text-align:center;}
+  #result.ok #resTitle{color:#6ee7b7;}
+  #result.fail #resTitle{color:#f87171;}
+  #resStars{text-align:center;font-size:26px;letter-spacing:3px;line-height:1.2;margin:8px 0 2px;color:#fbbf24;}
+  #resStars small{font-size:12px;color:#8fb4d9;letter-spacing:0;margin-left:6px;}
+  #resStars:empty{display:none;}
+  #resReason{display:none;margin:8px 2px 2px;text-align:center;font-size:13px;line-height:1.6;color:#fca5a5;}
+  #resReason.show{display:block;}
+  #resLines{margin:8px 2px 0;font-size:12px;line-height:1.9;color:#b6cbe4;}
+  #resLines .row{display:flex;justify-content:space-between;gap:10px;}
+  #resLines .yes{color:#34d399;}
+  #resLines .no{color:#64748b;}
+  #resLines .bad{color:#f87171;}
+  #resLines .dim{color:#94a3b8;}
+  #resCoins{
+    margin-top:10px;padding-top:10px;border-top:1px dashed rgba(120,170,255,.22);
+    font-size:12px;line-height:1.85;color:#fcd34d;
+  }
+  #resCoins .w{color:#8fb4d9;}
+  #resCoins .lost{color:#94a3b8;}
+  #resBtns{display:flex;gap:10px;margin-top:16px;}
+  #resBtns button{
+    flex:1;padding:11px 10px;border-radius:12px;cursor:pointer;
+    font-family:inherit;font-size:13px;font-weight:700;
+    border:1px solid rgba(120,170,255,.28);
+    background:rgba(25,40,66,.95);color:#cfe0f5;
+  }
+  #resBtns button.primary{
     background:linear-gradient(180deg,#1a8fd6,#0e6fa8);
-    border:1px solid #2aa8ef;color:#fff;
-    font-size:15px;font-weight:700;cursor:pointer;
-    font-family:inherit;
-    box-shadow:0 10px 40px rgba(56,189,248,.45);
-    display:none;
-    animation:pop .3s cubic-bezier(.2,1.4,.4,1);
+    border-color:#2aa8ef;color:#fff;
+    box-shadow:0 6px 22px rgba(56,189,248,.35);
   }
-  #next.show{display:block;}
-  #next.fail{
+  #resBtns button.primary.fail{
     background:linear-gradient(180deg,#d94a3a,#a82e1e);
-    border-color:#e06a4a;
-    box-shadow:0 10px 40px rgba(248,113,113,.4);
+    border-color:#e06a4a;box-shadow:0 6px 22px rgba(248,113,113,.3);
   }
-  @keyframes pop{from{transform:translate(-50%,-50%) scale(.7);opacity:0;}to{transform:translate(-50%,-50%) scale(1);opacity:1;}}
+  #resBtns button.hide{display:none;}
 </style>
 </head>
 <body>
@@ -110,11 +143,23 @@
 
 <div id="hud">
   <div id="tip">点击两个物体建立连接</div>
-  <button id="undo">撤销删除</button>
+  <button id="undo">撤销</button>
   <button id="restart">重来</button>
 </div>
 
-<button id="next">下一关 →</button>
+<div id="result">
+  <div id="resCard">
+    <div id="resTitle">通关！</div>
+    <div id="resStars"></div>
+    <div id="resReason"></div>
+    <div id="resLines"></div>
+    <div id="resCoins"></div>
+    <div id="resBtns">
+      <button id="resRetry">重玩本关</button>
+      <button id="resNext" class="primary">下一关 →</button>
+    </div>
+  </div>
+</div>
 
 <script>
 (() => {
@@ -136,12 +181,17 @@ const CFG = {
   STAY_TIME:    0.45,
   FIXED_DT:     1 / 120,
   PICK_PAD:     48,
-  CTRL_PAD:     42,
-  CTRL_OFFSET:  42,
-  DEL_PAD:      18,   // × 的点击半径（须小于 DEL_OFFSET/2，避免压到圆点的操作区）
-  DEL_OFFSET:   38,   // × 离控制点的距离（原来 20，图形贴在一起容易误触）
-  DEL_SLOP:     8,    // 按下 × 后允许的手指抖动，超过即取消删除
-  DEL_R:        11,   // × 的绘制半径
+  CTRL_PAD:     52,    // 圆点操作热区半径（放大，方便点中）
+  CTRL_OFFSET:  44,    // 圆点相对连线的默认垂直偏移
+  DRAG_LIFT:    42,    // 拖动时圆点沿连线方向让开手指的像素（不碰连线也不碰 ×）
+  HANDLE_SEP:   44,    // 两个圆点中心的最小间距，重叠时自动向外错开
+  STACK_STEP:   28,    // 错开时每一步外移的像素
+  DEL_PAD:      24,    // × 的点击半径（须小于 DEL_OFFSET/2 才不会压到圆点区）
+  DEL_OFFSET:   44,    // × 离控制点的距离
+  DEL_SLOP:     8,     // 按下 × 后允许的手指抖动，超过即取消删除
+  DEL_R:        12,    // × 的绘制半径
+  DOUBLE_TAP_MS: 340,  // 双击圆点 = 把 r0 重置为当前距离
+  LONG_PRESS_MS: 420,  // 长按物体 = 查看它的状态
   WOLF_SPEED:   72,
   WOLF_ACCEL:   3.2,
   CATCH_RATIO:  0.82,  // 咬合判定：狼与牛中心距 < (两半径之和) × 该值，随屏幕尺寸自动缩放
@@ -218,11 +268,55 @@ const LEVELS = [
     coins:     [{ x: .28, y: .36 }, { x: .72, y: .36 }, { x: .43, y: .20 }],
     gems:      [{ x: .57, y: .20 }],
   },
+  {
+    name: '06 三圈满员',
+    goal: '每个牧场都要有牛，且所有存活牛都进牧场',
+    hint: '三个牧场一个都不能空着：分别把成对的牛拉到各自牧场的中点（拖近圆点即可）。',
+    requireCoverage: true,
+    pastures:  [{ x: .20, y: .36, r: .12 }, { x: .80, y: .36, r: .12 }, { x: .50, y: .72, r: .12 }],
+    obstacles: [{ x: .50, y: .36, r: .05 }, { x: .30, y: .62, r: .04 }, { x: .70, y: .62, r: .04 }],
+    huts:      [],
+    cows:      [{ x: .08, y: .36 }, { x: .32, y: .36 }, { x: .68, y: .36 }, { x: .92, y: .36 }, { x: .38, y: .72 }, { x: .62, y: .72 }],
+    wolves:    [],
+    coins:     [{ x: .16, y: .36 }, { x: .46, y: .72 }, { x: .84, y: .36 }],
+    gems:      [{ x: .76, y: .36 }],
+  },
+  {
+    name: '07 护住王牛',
+    goal: '保护好戴皇冠的王牛，让所有存活的牛都进牧场',
+    hint: '王牛被吃掉会直接失败！先把王牛和左边同伴拉进牧场；狼追的是牧场外的牛。',
+    vip: true,
+    pastures:  [{ x: .28, y: .58, r: .13 }, { x: .72, y: .58, r: .13 }],
+    obstacles: [],
+    huts:      [],
+    cows:      [{ x: .12, y: .58 }, { x: .42, y: .58, vip: true }, { x: .58, y: .58 }, { x: .88, y: .58 }],
+    wolves:    [{ x: .50, y: .22 }],
+    coins:     [{ x: .20, y: .58 }, { x: .34, y: .58 }, { x: .80, y: .58 }],
+    gems:      [{ x: .72, y: .58 }],
+  },
 ];
+
+/* 可复现随机：带 ?seed=123 时固定初始扰动与金币相位，方便复现关卡 */
+function mulberry32(a){
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+let RNG = (() => {
+  try {
+    const s = new URLSearchParams(location.search).get('seed');
+    if (s !== null && s !== '') return mulberry32(parseInt(s, 10) || 1);
+  } catch (e){}
+  return Math.random;
+})();
 
 /* ============================================================
    状态
    ============================================================ */
+let bondSeq = 0;
 const state = {
   level: 0,
   entities: [],
@@ -234,7 +328,13 @@ const state = {
   sel: null,
   drag: null,
   deletePress: null,
-  lastDeleted: null,   // 最近删掉的一条连接，用于「撤销删除」
+  press: null,         // 按住检测：长按/双击判定
+  info: null,          // 长按查看的物体 id
+  history: [],         // 连接操作历史（创建 / 删除 / 改 r0），用于「撤销」
+  lastTap: null,       // 双击圆点重置用 { uid, t }
+  kills: 0,            // 本关猎人赶走的狼数
+  vipId: 0,            // 本关王牛 id（0 = 无）
+  failReason: '',
   effects: [],         // 瞬时反馈特效（被吃 / 猎人击杀 / 拾取）
   coins: [],           // 本关的金币与钻石
   coinsGot: 0,         // 本关已拾取的金币价值
@@ -361,7 +461,16 @@ function loadLevel(i){
   state.sel = null;
   state.drag = null;
   state.deletePress = null;
-  state.lastDeleted = null;
+  state.press = null;
+  state.info = null;
+  state.history = [];
+  state.lastTap = null;
+  state.lastPickedUid = 0;
+  state._covShown = -1;
+  state.hint = '';
+  state.kills = 0;
+  state.vipId = 0;
+  state.failReason = '';
   state.effects = [];
   state.coins = [];
   state.coinsGot = 0;
@@ -372,6 +481,8 @@ function loadLevel(i){
   state.stayTime = 0;
   state.stars = 0;
   state.nextId = 1;
+  bondSeq = 0;
+  hideResult();
 
   state.pastures = L.pastures.map(p => ({
     x: p.x * W, y: p.y * H,
@@ -393,21 +504,23 @@ function loadLevel(i){
 
   // 金币与钻石
   for (const c of (L.coins || [])){
-    state.coins.push({ type: 'coin', x: c.x * W, y: c.y * H, r: COIN_R(), taken: false, phase: Math.random() * TAU });
+    state.coins.push({ type: 'coin', x: c.x * W, y: c.y * H, r: COIN_R(), taken: false, phase: RNG() * TAU });
     state.levelCoinValue += CFG.COIN_VALUE;
   }
   for (const g of (L.gems || [])){
-    state.coins.push({ type: 'gem', x: g.x * W, y: g.y * H, r: GEM_R(), taken: false, phase: Math.random() * TAU });
+    state.coins.push({ type: 'gem', x: g.x * W, y: g.y * H, r: GEM_R(), taken: false, phase: RNG() * TAU });
     state.levelCoinValue += CFG.GEM_VALUE;
   }
 
   const vk = worldScale();
   for (const c of L.cows){
+    const id = state.nextId++;
+    if (c.vip) state.vipId = id;
     state.entities.push({
-      type: 'cow', id: state.nextId++,
+      type: 'cow', id, vip: !!c.vip,
       x: c.x * W, y: c.y * H,
-      vx: (Math.random() - .5) * 30 * vk,
-      vy: (Math.random() - .5) * 30 * vk,
+      vx: (RNG() - .5) * 30 * vk,
+      vy: (RNG() - .5) * 30 * vk,
       r, m: 1, fx: 0, fy: 0, alive: true,
     });
   }
@@ -418,21 +531,55 @@ function loadLevel(i){
       x: w.x * W, y: w.y * H,
       vx: 0, vy: 0,
       r: r * 0.92, m: 1.1, fx: 0, fy: 0, alive: true,
+      targetId: 0,
     });
   }
 
   document.getElementById('lv').textContent = L.name;
-  document.getElementById('lvGoal').textContent = L.goal;
-  document.getElementById('next').classList.remove('show', 'fail');
+  updateGoalText();
   updateUndoBtn();
   updateCoinHUD(false);
   setStat('等待操作');
   setTip(L.hint || '点击两个物体建立连接');
 }
 
+/* 关卡目标文字（带进度：赶走的狼数 / 牧场覆盖） */
+function updateGoalText(){
+  const L = LEVELS[state.level];
+  let txt = L.goal;
+  if (L.minKills){
+    txt += `（已赶走 ${state.kills}/${L.minKills}）`;
+  }
+  if (L.requireCoverage){
+    let covered = 0;
+    for (const p of state.pastures){
+      if (state.entities.some(e => e.type === 'cow' && e.alive && Math.hypot(e.x - p.x, e.y - p.y) < p.r)) covered++;
+    }
+    txt += `（已占牧场 ${covered}/${state.pastures.length}）`;
+  }
+  document.getElementById('lvGoal').textContent = txt;
+}
+
+/* ---------- 连接操作历史：撤销 ---------- */
+function snapshotBonds(){
+  return state.bonds.map(b => ({ ...b }));
+}
+function pushHistory(snapshot){
+  state.history.push(snapshot || snapshotBonds());
+  if (state.history.length > 30) state.history.shift();
+  updateUndoBtn();
+}
+function undoStep(){
+  if (!state.history.length || state.done || state.failed) return;
+  const snap = state.history.pop();
+  state.bonds = snap.filter(b => b.a && b.b).map(b => ({ ...b }));
+  state.sel = null; state.drag = null; state.deletePress = null; state.press = null; state.info = null; state.lastTap = null;
+  updateUndoBtn();
+  setTip('已撤销上一步');
+}
 function updateUndoBtn(){
   const btn = document.getElementById('undo');
-  btn.classList.toggle('show', !!(state.lastDeleted && !state.done && !state.failed));
+  btn.classList.toggle('show', !!(state.history.length && !state.done && !state.failed));
 }
 
 function setStat(text, cls){
@@ -458,64 +605,86 @@ function isCowSafe(cow){
   return false;
 }
 
-function controlPos(b){
-  const A = getEntity(b.a);
-  const B = getEntity(b.b);
-  if (!A || !B) return { x: 0, y: 0 };
+function bondGeom(b){
+  const A = getEntity(b.a), B = getEntity(b.b);
+  if (!A || !B) return null;
   const dx = B.x - A.x, dy = B.y - A.y;
   const len = Math.hypot(dx, dy) || 1;
   const ux = dx / len, uy = dy / len;
-  const px = -uy, py = ux;
-  return {
-    x: A.x + ux * b.r0 + px * CFG.CTRL_OFFSET,
-    y: A.y + uy * b.r0 + py * CFG.CTRL_OFFSET,
-  };
+  return { A, B, dx, dy, len, ux, uy, px: -uy, py: ux };
 }
 
-function deleteBtnPos(b){
-  const A = getEntity(b.a);
-  const B = getEntity(b.b);
-  if (!A || !B) return null;
-  const cp = controlPos(b);
-  // 固定在控制点外侧的垂直方向，不随 r0 拖动而绕圈摆动
-  const dx = B.x - A.x, dy = B.y - A.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const ux = dx / len, uy = dy / len;
-  const px = -uy, py = ux;
-  return {
-    x: cp.x + px * CFG.DEL_OFFSET,
-    y: cp.y + py * CFG.DEL_OFFSET,
-  };
+/* 所有连接的控制点布局：
+   - 默认贴在连线垂直方向 CTRL_OFFSET 处
+   - 多个圆点靠得太近（< HANDLE_SEP）时自动沿垂直方向往外错开，不叠在一起
+   - × 固定在圆点外侧 DEL_OFFSET 处 */
+function layoutHandles(){
+  const list = [];
+  const bonds = state.bonds.filter(bondAlive).slice().sort((a, b) => (a.uid || 0) - (b.uid || 0));
+  for (const b of bonds){
+    const g = bondGeom(b);
+    if (!g) continue;
+    const tx = g.A.x + g.ux * b.r0, ty = g.A.y + g.uy * b.r0;
+    let off = CFG.CTRL_OFFSET;
+    let cx = tx + g.px * off, cy = ty + g.py * off;
+    let guard = 0;
+    while (guard++ < 8){
+      let clash = false;
+      for (const h of list){
+        if (Math.hypot(cx - h.cp.x, cy - h.cp.y) < CFG.HANDLE_SEP){ clash = true; break; }
+      }
+      if (!clash) break;
+      off += CFG.STACK_STEP;
+      cx = tx + g.px * off; cy = ty + g.py * off;
+    }
+    const cp = { x: cx, y: cy };
+    list.push({
+      bond: b, uid: b.uid || 0, A: g.A, B: g.B,
+      ux: g.ux, uy: g.uy, px: g.px, py: g.py, len: g.len,
+      tick: { x: tx, y: ty }, cp, off,
+      del: { x: cx + g.px * CFG.DEL_OFFSET, y: cy + g.py * CFG.DEL_OFFSET },
+    });
+  }
+  return list;
+}
+
+/* 统一判定按下点：在圆点热区 / × 热区之间取离手指最近的那个。
+   两个圆点仍几乎重叠时，重复点按会在它们之间轮换。 */
+function pickBondAction(x, y){
+  const list = layoutHandles();
+  let best = null, bestKind = null, bestD = Infinity;
+  const near = [];
+
+  for (const h of list){
+    const dc = Math.hypot(h.cp.x - x, h.cp.y - y);
+    if (dc <= CFG.CTRL_PAD){
+      near.push({ h, d: dc });
+      if (dc < bestD){ bestD = dc; best = h; bestKind = 'control'; }
+    }
+    const dd = Math.hypot(h.del.x - x, h.del.y - y);
+    if (dd <= CFG.DEL_PAD && dd < bestD){ bestD = dd; best = h; bestKind = 'delete'; }
+  }
+
+  if (bestKind === 'control' && near.length > 1){
+    near.sort((a, b) => a.d - b.d);
+    const tied = near.filter(n => n.d - near[0].d < 8);
+    if (tied.length > 1 && state.lastPickedUid){
+      const idx = tied.findIndex(n => n.h.uid === state.lastPickedUid);
+      if (idx >= 0){
+        const next = tied[(idx + 1) % tied.length];
+        best = next.h; bestKind = 'control';
+      }
+    }
+  }
+  if (!best) return null;
+  if (bestKind === 'control') state.lastPickedUid = best.uid;
+  return { bond: best.bond, kind: bestKind, handle: best };
 }
 
 function bondAlive(b){
   const A = getEntity(b.a);
   const B = getEntity(b.b);
   return !!(A && B && A.alive && B.alive);
-}
-
-/* 统一判定按下点对应的操作。
-   同时命中控制点和 × 时，取离手指更近的那个；
-   距离相同时优先控制点——拖动圆点时不会误删连接。 */
-function pickBondAction(x, y){
-  let best = null, bestKind = null, bestD = Infinity;
-  for (const b of state.bonds){
-    if (!bondAlive(b)) continue;
-
-    const cp = controlPos(b);
-    const dc = Math.hypot(cp.x - x, cp.y - y);
-    if (dc <= CFG.CTRL_PAD && dc < bestD){
-      bestD = dc; best = b; bestKind = 'control';
-    }
-
-    const db = deleteBtnPos(b);
-    if (!db) continue;
-    const dd = Math.hypot(db.x - x, db.y - y);
-    if (dd <= CFG.DEL_PAD && dd < bestD){
-      bestD = dd; best = b; bestKind = 'delete';
-    }
-  }
-  return best ? { bond: best, kind: bestKind } : null;
 }
 
 /* ============================================================
@@ -576,6 +745,7 @@ function spawnHunter(hut){
     hutId: hut.id,
     state: 'waking',
     wake: CFG.HUNTER_WAKE,
+    targetId: 0,
     alive: true,
   });
   setTip('猎人被唤醒，正在出屋…');
@@ -608,6 +778,7 @@ function updateHunters(dt){
         const dHome = Math.hypot(target.x - hut.x, target.y - hut.y);
         if (dHome > leash) target = null;
       }
+      h.targetId = target ? target.id : 0;
 
       if (target){
         const dx = target.x - h.x;
@@ -619,9 +790,12 @@ function updateHunters(dt){
         if (d < h.r + target.r){
           target.alive = false;
           h.state = 'returning';
+          h.targetId = 0;
           dropEntity(target);
+          state.kills++;
+          updateGoalText();
           addEffect('slash', target.x, target.y);
-          setTip('猎人杀死了一只狼！');
+          setTip('猎人赶走了一只狼！' + (LEVELS[state.level].minKills ? `（${state.kills}/${LEVELS[state.level].minKills}）` : ''));
         }
       } else {
         h.state = 'returning';
@@ -790,6 +964,7 @@ function updateWolfAI(dt){
       const d = Math.hypot(cow.x - e.x, cow.y - e.y);
       if (d < bestD){ bestD = d; target = cow; }
     }
+    e.targetId = target ? target.id : 0;
 
     if (target){
       const dx = target.x - e.x;
@@ -862,20 +1037,125 @@ function checkPickups(){
    金币：
      - 拾取的即时入账，通关时才存入累计金币；重来/失败不结算
    ============================================================ */
+function coverageCount(){
+  let n = 0;
+  for (const p of state.pastures){
+    if (state.entities.some(e => e.type === 'cow' && e.alive && Math.hypot(e.x - p.x, e.y - p.y) < p.r)) n++;
+  }
+  return n;
+}
+
+function hideResult(){
+  const r = document.getElementById('result');
+  if (r) r.classList.remove('show', 'ok', 'fail');
+}
+
+function failLevel(reason){
+  if (state.done || state.failed) return;
+  state.failed = true;
+  state.failReason = reason;
+  state.sel = null; state.drag = null; state.deletePress = null; state.press = null; state.info = null;
+  updateUndoBtn();
+  setStat('失败 ✗', 'fail');
+  setTip(reason + '，可以马上重试本关');
+  showResult(false, reason);
+}
+
+/* 结算弹窗：同时展示星级、达成明细、本关金币与累计金币；失败时说明原因并可一键重试 */
+function showResult(ok, reason){
+  const box = document.getElementById('result');
+  const L = LEVELS[state.level];
+  box.classList.remove('ok', 'fail');
+  box.classList.add(ok ? 'ok' : 'fail');
+  box.classList.add('show');
+
+  const title = document.getElementById('resTitle');
+  const starsEl = document.getElementById('resStars');
+  const reasonEl = document.getElementById('resReason');
+  const lines = document.getElementById('resLines');
+  const coinsEl = document.getElementById('resCoins');
+  const retry = document.getElementById('resRetry');
+  const next = document.getElementById('resNext');
+
+  if (ok){
+    const stars = state.stars || 0;
+    title.textContent = stars >= 5 ? '完美通关！' : '通关！';
+    starsEl.innerHTML = '<span style="color:#fbbf24">' + '★'.repeat(stars) + '</span>'
+      + '<span style="color:#334155">' + '★'.repeat(5 - stars) + '</span>'
+      + `<small>${stars} / 5 星</small>`;
+
+    const cows = state.entities.filter(e => e.type === 'cow');
+    const alive = cows.filter(e => e.alive).length;
+    const total = cows.length;
+    const covered = coverageCount();
+
+    const row = (label, val, cls) =>
+      `<div class="row"><span>${label}</span><span class="${cls}">${val}</span></div>`;
+    let html = '';
+    html += row('基础通关（存活牛都在牧场）', '✓ +1', 'yes');
+    html += row(`每个牧场都有牛（${covered}/${state.pastures.length}）`,
+      covered === state.pastures.length ? '✓ +2' : '✗ +0',
+      covered === state.pastures.length ? 'yes' : 'no');
+    html += row(`所有牛存活（${alive}/${total}）`,
+      alive === total ? '✓ +2' : '✗ +0',
+      alive === total ? 'yes' : 'no');
+    if (L.minKills) html += row(`猎人赶走狼（${state.kills}/${L.minKills}）`, '✓', 'yes');
+    if (L.vip) html += row('王牛安全', '✓', 'yes');
+    lines.innerHTML = html;
+
+    reasonEl.classList.remove('show');
+    reasonEl.textContent = '';
+
+    const gemN = state.coins.filter(c => c.type === 'gem' && c.taken).length;
+    const coinN = state.coins.filter(c => c.type === 'coin' && c.taken).length;
+    const totalCoins = (L.coins || []).length;
+    const totalGems = (L.gems || []).length;
+    coinsEl.innerHTML =
+      `<div>本关金币 <b>+${state.coinsGot}</b>　<span class="w">金币 ${coinN}/${totalCoins} · 钻石 ${gemN}/${totalGems}</span></div>` +
+      `<div class="w">已存入累计：<b style="color:#fcd34d">${state.wallet}</b> 金币</div>`;
+
+    const isLast = state.level >= LEVELS.length - 1;
+    retry.classList.remove('hide');
+    retry.textContent = stars < 5 ? '重玩冲更高星' : '重玩本关';
+    next.classList.remove('hide', 'fail');
+    next.textContent = isLast ? '回到第 1 关' : '下一关 →';
+  } else {
+    title.textContent = '挑战失败';
+    starsEl.innerHTML = '';
+    reasonEl.classList.add('show');
+    reasonEl.textContent = reason || '所有牛都被狼吃了';
+    lines.innerHTML = '';
+    coinsEl.innerHTML = `<div class="lost">本关已拾取 ${state.coinsGot} 金币未结算，重试后会重新开始</div>`;
+    retry.classList.remove('hide');
+    retry.textContent = '重试本关';
+    next.classList.add('hide');
+  }
+}
+
+/* ============================================================
+   通关判定
+   ------------------------------------------------------------
+   失败：所有牛被吃 / 王牛被吃
+   通关：所有存活牛都在牧场，稳定 0.45 秒
+        + 覆盖关：每个牧场都要有牛
+        + 猎狼关：猎人赶走的狼数达标
+   星级：
+     - 基础 1 星
+     - 每个牧场都有牛 +2
+     - 所有牛存活 +2
+   金币：
+     - 拾取即时显示，通关时存入累计金币；重来/失败不结算
+   ============================================================ */
 function checkEnd(dt){
   if (state.done || state.failed) return;
-
+  const L = LEVELS[state.level];
   const aliveCows = state.entities.filter(e => e.type === 'cow' && e.alive);
 
-  if (aliveCows.length === 0){
-    state.failed = true;
-    state.sel = null; state.drag = null; state.deletePress = null;
-    updateUndoBtn();
-    setStat('失败 ✗', 'fail');
-    setTip('所有牛都被吃了，重来一次吧');
-    showNext(true);
-    return;
-  }
+  if (aliveCows.length === 0){ failLevel('所有牛都被狼吃了'); return; }
+
+  // 王牛保护：王牛一死直接失败
+  const vip = state.vipId ? getEntity(state.vipId) : null;
+  if (vip && !vip.alive){ failLevel('王牛被狼吃了，保护失败'); return; }
 
   // 核心：所有存活牛都必须在牧场里
   let allSafe = true;
@@ -883,11 +1163,20 @@ function checkEnd(dt){
     if (!isCowSafe(cow)){ allSafe = false; break; }
   }
 
-  if (allSafe){
+  const cov = coverageCount();
+  if (L.requireCoverage && cov !== state._covShown){
+    state._covShown = cov;
+    updateGoalText();
+  }
+
+  const covOK = !L.requireCoverage || cov === state.pastures.length;
+  const killsOK = !L.minKills || state.kills >= L.minKills;
+
+  if (allSafe && covOK && killsOK){
     state.stayTime += dt;
     if (state.stayTime >= CFG.STAY_TIME){
       state.done = true;
-      state.sel = null; state.drag = null; state.deletePress = null;
+      state.sel = null; state.drag = null; state.deletePress = null; state.press = null; state.info = null;
       const stars = calcStars();
       state.stars = stars;
 
@@ -898,25 +1187,20 @@ function checkEnd(dt){
       updateUndoBtn();
       updateCoinHUD(false);
       setStat('通过 ' + '★'.repeat(stars), 'ok');
-      setTip('通关！' + stars + ' 星 · 金币 +' + state.coinsGot + '（累计 ' + state.wallet + '）'
-        + (stars < 5 ? ' · 可重玩冲更高星' : ' · 完美！'));
-      showNext(false);
+      setTip('通关！' + stars + ' 星 · 金币 +' + state.coinsGot + '（累计 ' + state.wallet + '）');
+      showResult(true);
     }
   } else {
     state.stayTime = 0;
+    // 只差一步时说明原因，避免玩家不知道为何没通关
+    if (allSafe && !covOK){
+      if (state.hint !== 'coverage'){ state.hint = 'coverage'; setTip('所有牛都安全了，但还有牧场空着——分一头牛过去守圈'); }
+    } else if (allSafe && covOK && !killsOK){
+      if (state.hint !== 'kills'){ state.hint = 'kills'; setTip(`牛都安全了，还差让猎人赶走狼（${state.kills}/${L.minKills}）`); }
+    } else {
+      state.hint = '';
+    }
   }
-}
-
-function showNext(isFail){
-  const btn = document.getElementById('next');
-  btn.classList.toggle('fail', isFail);
-  if (isFail){
-    btn.textContent = '重来本关';
-  } else {
-    const stars = state.stars || 0;
-    btn.textContent = '★'.repeat(stars) + ' 下一关 →';
-  }
-  btn.classList.add('show');
 }
 
 /* ============================================================
@@ -1343,97 +1627,336 @@ function drawPickup(c){
   ctx.restore();
 }
 
-/* 单条连接的控制层：落点刻度 → 圆点 → 方向箭头 → r0 数值 → × */
-function drawBondControl(b, A, B){
-  const dx = B.x - A.x, dy = B.y - A.y;
-  const len = Math.hypot(dx, dy) || 1;
-  const ux = dx / len, uy = dy / len;
-  const cp = controlPos(b);
-  const isDrag = !!(state.drag && state.drag.bond === b);
+/* ============================================================
+   交互反馈绘制：力的方向预览 / 王牛皇冠 / 狼的目标标记 /
+   猎人领地与小屋状态 / 长按信息卡
+   ============================================================ */
+function drawForceArrows(A, B, r, b, active){
+  const diff = r - b.r0;
+  const k = clamp(Math.abs(diff) / Math.max(60, b.r0 * 0.35), 0, 1);
+  if (k < 0.03 && !active) return;
+  const len = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+  const ux = (B.x - A.x) / len, uy = (B.y - A.y) / len;
+  const alpha = 0.25 + 0.6 * k;
+  const col = diff >= 0 ? `rgba(253,186,116,${alpha.toFixed(3)})` : `rgba(216,180,254,${alpha.toFixed(3)})`;
+  const size = 6 + 5 * k;
+  const place = (x, y, dir) => {
+    // dir=+1 吸引：箭头指向对方；dir=-1 排斥：箭头背离对方
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(uy * dir, ux * dir));
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(size, 0);
+    ctx.lineTo(-size * .7, size * .72);
+    ctx.lineTo(-size * .7, -size * .72);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  };
+  const dir = diff >= 0 ? 1 : -1;
+  // 两个箭头分别靠近两端：吸引时互相指向，排斥时向外
+  const ax = A.x + ux * len * 0.30, ay = A.y + uy * len * 0.30;
+  const bx = B.x - ux * len * 0.30, by = B.y - uy * len * 0.30;
+  place(ax, ay, dir);
+  place(bx, by, -dir);
+}
 
-  // r0 在连线上的落点刻度：把圆点的“杆”接到这里，直观看出调的是哪段距离
-  const tx = A.x + ux * b.r0, ty = A.y + uy * b.r0;
+function drawCrown(x, y, s, t){
+  const bob = Math.sin(t * 3) * s * 0.12;
+  ctx.save();
+  ctx.translate(x, y + bob);
+  ctx.fillStyle = '#fde047';
+  ctx.strokeStyle = '#a16207';
+  ctx.lineWidth = 1.5;
   ctx.beginPath();
-  ctx.moveTo(tx, ty);
-  ctx.lineTo(cp.x, cp.y);
-  ctx.strokeStyle = isDrag ? 'rgba(125,211,252,.6)' : 'rgba(120,170,255,.26)';
+  ctx.moveTo(-s, s * .55);
+  ctx.lineTo(-s * 1.05, -s * .35);
+  ctx.lineTo(-s * .42, s * .05);
+  ctx.lineTo(0, -s * .72);
+  ctx.lineTo(s * .42, s * .05);
+  ctx.lineTo(s * 1.05, -s * .35);
+  ctx.lineTo(s, s * .55);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#fb923c';
+  ctx.beginPath(); ctx.arc(0, s * .22, s * .13, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
+function drawWolfTargets(t){
+  // 被狼盯上（且在牧场外）的牛：红色虚线目标环
+  for (const e of state.entities){
+    if (e.type !== 'wolf' || !e.alive || !e.targetId) continue;
+    const cow = getEntity(e.targetId);
+    if (!cow || !cow.alive) continue;
+    const pulse = .5 + .5 * Math.sin(t * 6);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cow.x, cow.y, cow.r + 9 + pulse * 3, -0.7, 0.7);
+    ctx.strokeStyle = `rgba(248,113,113,${(0.45 + pulse * 0.35).toFixed(3)})`;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cow.x, cow.y, cow.r + 9 + pulse * 3, Math.PI - 0.7, Math.PI + 0.7);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+/* 小屋领地 + 状态文字 + 唤醒提示脉冲 */
+function drawHutInfo(hut, t){
+  const restFrac = hut.rest / CFG.HUNTER_REST;
+  const active = hut.hunterActive;
+  const leash = Math.min(W, H) * CFG.HUNTER_LEASH;
+  const pulse = .5 + .5 * Math.sin(t * 4);
+
+  // 领地范围圈（仅当还有活狼时显示）
+  const hasWolf = state.entities.some(e => e.type === 'wolf' && e.alive);
+  if (hasWolf){
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(hut.x, hut.y, leash, 0, TAU);
+    ctx.setLineDash([6, 8]);
+    ctx.strokeStyle = active
+      ? `rgba(251,191,36,${(0.35 + pulse * 0.25).toFixed(3)})`
+      : `rgba(251,191,36,${(0.16 + pulse * 0.06).toFixed(3)})`;
+    ctx.lineWidth = active ? 2 : 1.4;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (active){
+      ctx.fillStyle = 'rgba(251,191,36,.03)';
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 有牛靠近小屋（可唤醒）时的脉冲环
+  let cowNear = false;
+  if (!active && hut.rest <= 0 && hasWolf){
+    const trig = BASE_R() + hut.r + CFG.HUT_TRIGGER * worldScale();
+    cowNear = state.entities.some(e => e.type === 'cow' && e.alive && Math.hypot(e.x - hut.x, e.y - hut.y) < trig + 26);
+  }
+  if (cowNear){
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(hut.x, hut.y, hut.r + 10 + pulse * 9, 0, TAU);
+    ctx.strokeStyle = `rgba(253,224,71,${(0.2 + pulse * 0.5).toFixed(3)})`;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 小屋状态标签
+  let status = '待命';
+  let scol = 'rgba(253,224,71,.9)';
+  if (active){
+    const h = state.hunters.find(x => x.alive && x.hutId === hut.id);
+    if (h && h.state === 'waking'){ status = '唤醒中…'; scol = 'rgba(253,224,71,.95)'; }
+    else if (h && h.state === 'returning'){ status = '回屋中'; scol = 'rgba(148,163,184,.9)'; }
+    else { status = '出猎中'; scol = 'rgba(251,146,60,.95)'; }
+  } else if (hut.rest > 0){
+    status = `冷却 ${hut.rest.toFixed(1)}s`;
+    scol = 'rgba(148,163,184,.85)';
+  } else if (hasWolf){
+    status = cowNear ? '待命 · 靠近可唤醒' : '待命';
+  }
+  ctx.save();
+  const label = `猎人小屋 · ${status}`;
+  ctx.font = '600 10px ui-sans-serif,system-ui';
+  ctx.textAlign = 'center';
+  const ly = hut.y - hut.r * 2.0 - 8;
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(4,7,14,.82)';
+  ctx.strokeText(label, hut.x, ly);
+  ctx.fillStyle = scol;
+  ctx.fillText(label, hut.x, ly);
+  ctx.restore();
+  void restFrac;
+}
+
+/* 长按查看的信息卡 */
+function drawInfoCard(){
+  if (!state.info) return;
+  const e = getEntity(state.info);
+  if (!e || !e.alive){ state.info = null; return; }
+  const L = LEVELS[state.level];
+  let title = '', lines = [];
+  const nBonds = state.bonds.filter(b => b.a === e.id || b.b === e.id).length;
+  if (e.type === 'cow'){
+    title = e.vip ? '王牛（必须保护）' : '牛';
+    const safe = isCowSafe(e);
+    lines.push(safe ? '状态：牧场内 · 安全' : '状态：牧场外 · 会被狼追');
+    if (e.vip) lines.push('提示：被狼吃掉会直接失败');
+    lines.push(`连接：${nBonds} 条`);
+  } else if (e.type === 'wolf'){
+    title = '狼';
+    const hunted = state.hunters.some(h => h.alive && h.state === 'chasing' && h.targetId === e.id);
+    const hut = state.huts[0];
+    const inLeash = hut && Math.hypot(e.x - hut.x, e.y - hut.y) <= Math.min(W, H) * CFG.HUNTER_LEASH;
+    lines.push(hunted ? '状态：正被猎人追' : (inLeash ? '状态：在小屋领地内' : '状态：在小屋领地外 · 猎人不追'));
+    lines.push(`连接：${nBonds} 条`);
+  }
+  void L;
+  if (!title) return;
+
+  ctx.save();
+  ctx.font = '700 12px ui-sans-serif,system-ui';
+  const wTitle = ctx.measureText(title).width;
+  ctx.font = '500 11px ui-sans-serif,system-ui';
+  let wBody = 0;
+  for (const ln of lines) wBody = Math.max(wBody, ctx.measureText(ln).width);
+  const bw = Math.max(wTitle, wBody) + 24;
+  const bh = 30 + lines.length * 16 + 8;
+  let bx = clamp(e.x - bw / 2, 8, W - bw - 8);
+  let by = e.y - e.r - bh - 14;
+  if (by < 64) by = e.y + e.r + 14;
+  by = Math.min(by, H - bh - 60);
+
+  ctx.fillStyle = 'rgba(8,14,26,.94)';
+  ctx.strokeStyle = 'rgba(125,211,252,.45)';
+  ctx.lineWidth = 1.2;
+  roundRectPath(bx, by, bw, bh, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.font = '700 12px ui-sans-serif,system-ui';
+  ctx.fillStyle = '#e0f2fe';
+  ctx.fillText(title, bx + 12, by + 18);
+  ctx.font = '500 11px ui-sans-serif,system-ui';
+  ctx.fillStyle = '#9fc0dd';
+  lines.forEach((ln, i) => ctx.fillText(ln, bx + 12, by + 38 + i * 16));
+  ctx.restore();
+}
+
+function roundRectPath(x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
+}
+
+/* 单条连接的控制层：落点刻度 → 圆点（拖动时上抬）→ 方向箭头 → r0 数值 → × */
+function drawBondControl(b, h){
+  const cp = h.cp, tx = h.tick, db = h.del;
+  const isDrag = !!(state.drag && state.drag.bond === b);
+  const t = performance.now() / 1000;
+
+  // 拖动时圆点沿连线向后让开一段，避开手指（同时不会撞上连线或 ×）
+  const lift = isDrag ? CFG.DRAG_LIFT : 0;
+  const px = cp.x - h.ux * lift, py = cp.y - h.uy * lift;
+
+  // r0 在连线上的落点刻度
+  ctx.beginPath();
+  ctx.moveTo(tx.x, tx.y);
+  ctx.lineTo(px, py);
+  ctx.strokeStyle = isDrag ? 'rgba(125,211,252,.65)' : 'rgba(120,170,255,.26)';
   ctx.lineWidth = isDrag ? 1.4 : 1;
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.arc(tx, ty, 3.2, 0, TAU);
+  ctx.arc(tx.x, tx.y, 3.2, 0, TAU);
   ctx.fillStyle = isDrag ? '#7dd3fc' : 'rgba(125,211,252,.75)';
   ctx.fill();
 
+  // 圆点
+  const rr = isDrag ? 12 : 8;
+  if (isDrag){
+    ctx.beginPath();
+    ctx.arc(px, py, rr + 6 + Math.sin(t * 6) * 1.5, 0, TAU);
+    ctx.strokeStyle = 'rgba(125,211,252,.35)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
   ctx.beginPath();
-  ctx.arc(cp.x, cp.y, isDrag ? 10 : 8, 0, TAU);
+  ctx.arc(px, py, rr, 0, TAU);
   ctx.fillStyle = isDrag ? '#7dd3fc' : '#38bdf8';
   ctx.fill();
   ctx.strokeStyle = '#fff';
   ctx.lineWidth = 1.8;
   ctx.stroke();
 
+  // 方向箭头
   ctx.save();
-  ctx.translate(cp.x, cp.y);
-  ctx.rotate(Math.atan2(dy, dx));
+  ctx.translate(px, py);
+  ctx.rotate(Math.atan2(h.B.y - h.A.y, h.B.x - h.A.x));
   ctx.fillStyle = 'rgba(255,255,255,.85)';
   ctx.beginPath();
-  ctx.moveTo(4, 0);
-  ctx.lineTo(-2, 3.5);
-  ctx.lineTo(-2, -3.5);
+  ctx.moveTo(4.5, 0);
+  ctx.lineTo(-2.5, 3.8);
+  ctx.lineTo(-2.5, -3.8);
   ctx.closePath();
   ctx.fill();
   ctx.restore();
 
-  // 拖动时显示当前 r0 数值
+  // 拖动时显示 r0 数值 + 当前力性质（吸引/排斥/平衡）
   if (isDrag){
-    const label = String(Math.round(b.r0));
+    const r = Math.hypot(h.B.x - h.A.x, h.B.y - h.A.y);
+    const diff = r - b.r0;
+    let tag = '平衡', col = '#bfe4ff';
+    if (diff > 2){ tag = '吸引'; col = '#fdba74'; }
+    else if (diff < -2){ tag = '排斥'; col = '#d8b4fe'; }
+    const label = `r₀ ${Math.round(b.r0)} · ${tag}`;
     ctx.save();
-    ctx.font = '700 11px ui-sans-serif,system-ui';
+    ctx.font = '700 12px ui-sans-serif,system-ui';
     ctx.textAlign = 'center';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(4,7,14,.85)';
-    ctx.strokeText(label, cp.x, cp.y - 17);
-    ctx.fillStyle = '#bfe4ff';
-    ctx.fillText(label, cp.x, cp.y - 17);
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = 'rgba(4,7,14,.88)';
+    ctx.strokeText(label, px, py - 18);
+    ctx.fillStyle = col;
+    ctx.fillText(label, px, py - 18);
     ctx.restore();
-  }
 
-  const db = deleteBtnPos(b);
-  if (db){
-    const pressed = !!(state.deletePress && state.deletePress.bond === b);
-    const dr = CFG.DEL_R + (pressed ? 2 : 0);
-
-    if (pressed){
-      // 按住待删除时外圈高亮，松手前还有反悔机会
+    // 手指落点提示环
+    if (state.drag.fx != null){
       ctx.beginPath();
-      ctx.arc(db.x, db.y, dr + 5, 0, TAU);
-      ctx.strokeStyle = 'rgba(255,255,255,.5)';
-      ctx.lineWidth = 2;
+      ctx.arc(state.drag.fx, state.drag.fy, 18, 0, TAU);
+      ctx.strokeStyle = 'rgba(125,211,252,.28)';
+      ctx.lineWidth = 1.5;
       ctx.stroke();
     }
+  }
 
+  // × 删除按钮
+  const pressed = !!(state.deletePress && state.deletePress.bond === b);
+  const dr = CFG.DEL_R + (pressed ? 2 : 0);
+  if (pressed){
     ctx.beginPath();
-    ctx.arc(db.x, db.y, dr, 0, TAU);
-    ctx.fillStyle = pressed ? '#ef4444' : 'rgba(248,113,113,.92)';
-    ctx.fill();
-    ctx.strokeStyle = pressed ? '#fff' : 'rgba(255,255,255,.85)';
-    ctx.lineWidth = pressed ? 2.4 : 1.6;
-    ctx.stroke();
-
-    const k = pressed ? 6 : 5;
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(db.x - k, db.y - k);
-    ctx.lineTo(db.x + k, db.y + k);
-    ctx.moveTo(db.x + k, db.y - k);
-    ctx.lineTo(db.x - k, db.y + k);
+    ctx.arc(db.x, db.y, dr + 5, 0, TAU);
+    ctx.strokeStyle = 'rgba(255,255,255,.5)';
+    ctx.lineWidth = 2;
     ctx.stroke();
   }
+  ctx.beginPath();
+  ctx.arc(db.x, db.y, dr, 0, TAU);
+  ctx.fillStyle = pressed ? '#ef4444' : 'rgba(248,113,113,.92)';
+  ctx.fill();
+  ctx.strokeStyle = pressed ? '#fff' : 'rgba(255,255,255,.85)';
+  ctx.lineWidth = pressed ? 2.4 : 1.6;
+  ctx.stroke();
+
+  const k = pressed ? 6.5 : 5.5;
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(db.x - k, db.y - k);
+  ctx.lineTo(db.x + k, db.y + k);
+  ctx.moveTo(db.x + k, db.y - k);
+  ctx.lineTo(db.x - k, db.y + k);
+  ctx.stroke();
 }
 
 function render(){
+  const t = performance.now() / 1000;
   const g = ctx.createRadialGradient(W/2, H/2, 0, W/2, H/2, Math.max(W, H) * .8);
   g.addColorStop(0, '#0a1222');
   g.addColorStop(1, '#04070e');
@@ -1474,22 +1997,24 @@ function render(){
     ctx.restore();
   }
 
-  for (const o of state.obstacles) drawObstacle(o.x, o.y, o.r);
+  // 猎人小屋：领地圈 / 可唤醒脉冲 / 状态标签
+  for (const hut of state.huts) drawHutInfo(hut, t);
 
-  for (const hut of state.huts) drawHut(hut.x, hut.y, hut.r, hut.hunterActive, hut.rest / CFG.HUNTER_REST);
+  for (const o of state.obstacles) drawObstacle(o.x, o.y, o.r);
 
   // 金币与钻石（画在牛与连线之下，被牛踩到时自然被盖住）
   for (const c of state.coins){
     if (!c.taken) drawPickup(c);
   }
 
-  // 连接线：按张力着色（安静蓝 → 拉紧橙 / 压短紫）
+  // 连接线：按张力着色 + 力方向箭头预览
   for (const b of state.bonds){
     if (!bondAlive(b)) continue;
     const A = getEntity(b.a);
     const B = getEntity(b.b);
     const r = Math.hypot(B.x - A.x, B.y - A.y) || 1e-6;
-    const tn = bondTension(r, b.r0, !!(state.drag && state.drag.bond === b));
+    const isDrag = !!(state.drag && state.drag.bond === b);
+    const tn = bondTension(r, b.r0, isDrag);
 
     ctx.beginPath();
     ctx.moveTo(A.x, A.y);
@@ -1499,13 +2024,24 @@ function render(){
     ctx.lineCap = 'round';
     ctx.stroke();
     ctx.lineCap = 'butt';
+
+    drawForceArrows(A, B, r, b, isDrag);
   }
 
-  // 牛、狼、猎人（画在连线之上）
+  for (const hut of state.huts) drawHut(hut.x, hut.y, hut.r, hut.hunterActive, hut.rest / CFG.HUNTER_REST);
+
+  // 牛、狼、猎人
   for (const e of state.entities){
     if (!e.alive) continue;
-    if (e.type === 'cow') drawCow(e.x, e.y, e.r, isCowSafe(e));
+    if (e.type === 'cow'){
+      drawCow(e.x, e.y, e.r, isCowSafe(e));
+      if (e.vip) drawCrown(e.x, e.y - e.r * 1.12, e.r * 0.42, t);
+    }
   }
+
+  // 被狼盯上的牛：红色目标环
+  drawWolfTargets(t);
+
   for (const e of state.entities){
     if (!e.alive) continue;
     if (e.type === 'wolf') drawWolf(e.x, e.y, e.r);
@@ -1523,25 +2059,41 @@ function render(){
     }
   }
 
-  // 瞬时特效（被吃 / 击杀）
+  // 瞬时特效（被吃 / 击杀 / 拾取）
   drawEffects();
 
-  // 选中高亮
+  // 选中高亮 + “已选”标记
   if (state.sel && state.sel.alive){
-    const t = performance.now() / 1000;
     const pulse = .5 + .5 * Math.sin(t * 4);
     ctx.beginPath();
     ctx.arc(state.sel.x, state.sel.y, state.sel.r + 8 + pulse * 2, 0, TAU);
     ctx.strokeStyle = `rgba(120,215,255,${.4 + pulse * .5})`;
     ctx.lineWidth = 2.2;
     ctx.stroke();
+
+    ctx.save();
+    ctx.font = '700 10px ui-sans-serif,system-ui';
+    ctx.textAlign = 'center';
+    const label = '已选';
+    const ly = state.sel.y - state.sel.r - 14 - (state.sel.vip ? 12 : 0);
+    ctx.fillStyle = 'rgba(12,32,56,.9)';
+    roundRectPath(state.sel.x - 18, ly - 11, 36, 16, 8);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(125,211,252,.5)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#bfe4ff';
+    ctx.fillText(label, state.sel.x, ly + 1);
+    ctx.restore();
   }
 
-  // 连接控制点画在最上层：牛走到圆点上也不会把按钮盖住
-  for (const b of state.bonds){
-    if (!bondAlive(b)) continue;
-    drawBondControl(b, getEntity(b.a), getEntity(b.b));
+  // 连接控制点（自动避让重叠）：画在最上层
+  for (const h of layoutHandles()){
+    drawBondControl(h.bond, h);
   }
+
+  // 长按查看的信息卡
+  drawInfoCard();
 }
 
 /* ============================================================
@@ -1559,11 +2111,22 @@ function pickEntity(x, y){
   return best;
 }
 
+/* 长按检测（每帧调用；按住不动超过 LONG_PRESS_MS 显示信息卡） */
+function checkLongPress(){
+  if (state.press && state.press.entity && !state.press.long && !state.press.moved &&
+      performance.now() - state.press.t0 >= CFG.LONG_PRESS_MS){
+    state.press.long = true;
+    state.info = state.press.entity.id;
+    setTip('松手查看状态 · 点空白处关闭');
+  }
+}
+
 function pointerDown(e){
   e.preventDefault();
   if (state.done || state.failed) return;
-  if (state.drag || state.deletePress) return;   // 已有手指在操作，忽略第二根手指
+  if (state.drag || state.deletePress || state.press) return;   // 已有手指在操作，忽略第二根手指
 
+  state.info = null;
   state.paused = true;
   setStat('暂停中', 'pause');
 
@@ -1574,8 +2137,7 @@ function pointerDown(e){
   const hit = pickBondAction(x, y);
 
   if (hit && hit.kind === 'delete'){
-    // × 不再“按下即删”：按下只进入待删除状态，原地松手才真正删除，
-    // 按住后手指移开（或滑动）即取消。
+    // × 不“按下即删”：按下只进入待删除状态，原地松手才真正删除，移开即取消
     state.deletePress = { bond: hit.bond, x, y, pointerId: e.pointerId };
     canvas.setPointerCapture(e.pointerId);
     setTip('松开手指删除这条连接，移开则取消');
@@ -1583,9 +2145,14 @@ function pointerDown(e){
   }
 
   if (hit && hit.kind === 'control'){
-    state.drag = { bond: hit.bond, pointerId: e.pointerId };
+    // 按下圆点只记录起点；拖动 / 点击 / 双击的区分放到 move/up 里做
+    state.drag = {
+      bond: hit.bond, pointerId: e.pointerId,
+      x, y, fx: x, fy: y,
+      moved: false, snapshot: snapshotBonds(), origR0: hit.bond.r0,
+    };
     canvas.setPointerCapture(e.pointerId);
-    setTip('拖动圆点调整距离，点 × 删除连接');
+    setTip('按住拖动圆点调距离 · 双击重置 · 点 × 删除');
     return;
   }
 
@@ -1598,7 +2165,8 @@ function pointerDown(e){
 
   if (state.sel === null){
     state.sel = ent;
-    setTip('再点一个物体建立连接');
+    state.press = { entity: ent, pointerId: e.pointerId, x, y, moved: false, long: false, t0: performance.now() };
+    setTip('已选中，再点一个物体连接（长按可查看状态）');
   } else if (state.sel === ent){
     state.sel = null;
     setTip('点击两个物体建立连接');
@@ -1611,11 +2179,16 @@ function pointerDown(e){
     if (!exists){
       const A = state.sel, B = ent;
       const dist = Math.hypot(B.x - A.x, B.y - A.y);
+      pushHistory();   // 记录创建前的连接列表，供「撤销」使用
+      // 关键：初始平衡距离 = 当前距离，连接建立后先不施力，等玩家调好再动
       state.bonds.push({
         a: ia, b: ib,
-        r0: clamp(dist * .7, CFG.R0_MIN, CFG.R0_MAX),
+        r0: clamp(dist, CFG.R0_MIN, CFG.R0_MAX),
+        uid: ++bondSeq,
       });
-      setTip('连接建立。拖动圆点调距离，点 × 删除');
+      setTip('连接建立（暂无作用力）· 拖动圆点拉近或推远才会动');
+    } else {
+      setTip('这两个物体之间已经有连接了');
     }
     state.sel = null;
   }
@@ -1626,13 +2199,19 @@ function pointerMove(e){
   const x = e.clientX - rect.left;
   const y = e.clientY - rect.top;
 
+  if (state.press){
+    if (e.pointerId !== state.press.pointerId) return;
+    if (Math.hypot(x - state.press.x, y - state.press.y) > 10) state.press.moved = true;
+    return;
+  }
+
   if (state.deletePress){
     if (e.pointerId !== state.deletePress.pointerId) return;
     e.preventDefault();
     const p = state.deletePress;
     if (Math.hypot(x - p.x, y - p.y) > CFG.DEL_SLOP){
       state.deletePress = null;
-      setTip('已取消删除 · 拖动圆点调整距离，点 × 删除连接');
+      setTip('已取消删除 · 拖动圆点调距离 · 双击重置 · × 删除');
     }
     return;
   }
@@ -1641,7 +2220,11 @@ function pointerMove(e){
   if (e.pointerId !== state.drag.pointerId) return;
   e.preventDefault();
 
-  const b = state.drag.bond;
+  const d = state.drag;
+  if (Math.hypot(x - d.x, y - d.y) > 3) d.moved = true;
+  d.fx = x; d.fy = y;
+
+  const b = d.bond;
   const A = getEntity(b.a);
   const B = getEntity(b.b);
   if (!A || !B) return;
@@ -1655,41 +2238,80 @@ function pointerMove(e){
 }
 
 function pointerUp(e){
+  const cancel = !!(e && e.type === 'pointercancel');
+
+  if (state.press){
+    if (e && e.pointerId !== state.press.pointerId) return;
+    state.press = null;
+  }
+
   if (state.deletePress){
     if (e && e.pointerId !== state.deletePress.pointerId) return;
     const p = state.deletePress;
     state.deletePress = null;
 
-    if (e && e.type === 'pointercancel'){
-      setTip('已取消删除 · 拖动圆点调整距离，点 × 删除连接');
+    if (cancel){
+      setTip('已取消删除 · 拖动圆点调距离 · 双击重置 · × 删除');
     } else {
       const rect = canvas.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
-      // 只有手指基本没动、且松开时仍停在 × 附近，才真正删除
+      // 只有手指基本没动、且松开时仍停在 × 上，才真正删除
       const moved = Math.hypot(x - p.x, y - p.y);
-      const db = deleteBtnPos(p.bond);
-      const stillOn = db && Math.hypot(db.x - x, db.y - y) <= CFG.DEL_PAD;
+      const handle = layoutHandles().find(h => h.bond === p.bond);
+      const stillOn = handle && Math.hypot(handle.del.x - x, handle.del.y - y) <= CFG.DEL_PAD;
 
       if (moved <= CFG.DEL_SLOP && stillOn && state.bonds.includes(p.bond)){
+        pushHistory();   // 记录删除前的连接列表，可撤销
         state.bonds = state.bonds.filter(b => b !== p.bond);
         state.sel = null;
-        state.lastDeleted = p.bond;
         updateUndoBtn();
-        setTip('已删除 · 可点「撤销删除」恢复');
+        setTip('已删除 · 可点「撤销」恢复');
       } else {
-        setTip('已取消删除 · 拖动圆点调整距离，点 × 删除连接');
+        setTip('已取消删除 · 拖动圆点调距离 · 双击重置 · × 删除');
       }
     }
   }
 
-  if (state.drag && e && e.pointerId !== state.drag.pointerId) return;
+  if (state.drag){
+    if (e && e.pointerId !== state.drag.pointerId) return;
+    const d = state.drag;
+    state.drag = null;
 
-  if (state.paused){
+    if (!cancel){
+      const b = d.bond;
+      if (!d.moved && state.bonds.includes(b)){
+        // 未拖动 = 点击圆点：320ms 内再点一次 = 把 r0 重置为当前距离（单条连接重置）
+        const now = performance.now();
+        if (state.lastTap && state.lastTap.uid === b.uid && now - state.lastTap.t < CFG.DOUBLE_TAP_MS){
+          const A = getEntity(b.a), B = getEntity(b.b);
+          if (A && B){
+            pushHistory();
+            b.r0 = clamp(Math.hypot(B.x - A.x, B.y - A.y), CFG.R0_MIN, CFG.R0_MAX);
+            setTip('已重置：平衡距离 = 当前距离（暂无作用力）');
+          }
+          state.lastTap = null;
+        } else {
+          state.lastTap = { uid: b.uid, t: now };
+          setTip('拖动圆点调距离 · 再点一次圆点可重置');
+        }
+      } else {
+        const changed = Math.abs(b.r0 - d.origR0) > 0.5;
+        if (changed){
+          state.history.push(d.snapshot);
+          if (state.history.length > 30) state.history.shift();
+          updateUndoBtn();
+        }
+        state.lastTap = null;
+        setTip(`平衡距离 r₀ = ${Math.round(b.r0)} · 可点「撤销」回退`);
+      }
+    }
+  }
+
+  if (state.paused && !state.drag && !state.deletePress && !state.press){
     state.paused = false;
     if (!state.done && !state.failed) setStat('演化中');
   }
-  state.drag = null;
 }
 
 canvas.addEventListener('pointerdown', pointerDown, { passive: false });
@@ -1704,31 +2326,14 @@ document.getElementById('restart').addEventListener('click', () => {
   loadLevel(state.level);
 });
 
-document.getElementById('undo').addEventListener('click', () => {
-  const b = state.lastDeleted;
-  if (!b || state.done || state.failed) return;
+document.getElementById('undo').addEventListener('click', undoStep);
 
-  const A = getEntity(b.a), B = getEntity(b.b);
-  if (!A || !B || !A.alive || !B.alive){
-    state.lastDeleted = null;
-    updateUndoBtn();
-    setTip('连接的一端已经不在了，无法撤销');
-    return;
-  }
-  const exists = state.bonds.some(x =>
-    (x.a === b.a && x.b === b.b) || (x.a === b.b && x.b === b.a));
-  if (!exists) state.bonds.push(b);
-
-  state.lastDeleted = null;
-  updateUndoBtn();
-  setTip('已恢复这条连接');
+// 结算弹窗按钮：失败 / 通关都能一键重试或进入下一关
+document.getElementById('resRetry').addEventListener('click', () => {
+  loadLevel(state.level);
 });
-
-document.getElementById('next').addEventListener('click', () => {
-  if (state.failed){
-    loadLevel(state.level);
-    return;
-  }
+document.getElementById('resNext').addEventListener('click', () => {
+  if (state.failed){ loadLevel(state.level); return; }
   const next = state.level + 1;
   loadLevel(next < LEVELS.length ? next : 0);
 });
@@ -1752,6 +2357,9 @@ function loop(t){
     for (const fx of state.effects) fx.age += dt;
     state.effects = state.effects.filter(fx => fx.age < fx.life);
   }
+
+  // 长按物体：按住不动 0.42 秒 → 弹出状态卡（“长按查看”）
+  checkLongPress();
 
   if (!state.paused && !state.done && !state.failed){
     let acc = dt;
