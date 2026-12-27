@@ -139,6 +139,69 @@
     border-color:#e06a4a;box-shadow:0 6px 22px rgba(248,113,113,.3);
   }
   #resBtns button.hide{display:none;}
+
+  /* ===== 底部调力操作栏（替代画布控制点） ===== */
+  #hud.bar-open{display:none;}
+  #bar{
+    position:fixed;left:50%;bottom:0;transform:translate(-50%,110%);
+    width:min(560px,100%);z-index:9;
+    padding:10px 14px calc(28px + env(safe-area-inset-bottom));
+    background:linear-gradient(180deg,rgba(12,22,38,.97),rgba(6,12,22,.985));
+    border:1px solid rgba(120,170,255,.28);border-bottom:none;
+    border-radius:18px 18px 0 0;
+    box-shadow:0 -12px 40px rgba(0,0,0,.55);
+    opacity:0;pointer-events:none;transition:transform .2s ease,opacity .2s ease;
+    user-select:none;-webkit-user-select:none;
+  }
+  #bar.show{transform:translate(-50%,0);opacity:1;pointer-events:auto;}
+  #barHead{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;font-weight:700;letter-spacing:.3px;}
+  #barTitle{color:#cfe0f5;}
+  #barTitle span{color:#7dd3fc;}
+  #barVal{font-size:12px;color:#9fc0dd;white-space:nowrap;}
+  #barVal b{color:#e0f2fe;font-size:14px;}
+  #barTag.attract{color:#fdba74;} #barTag.repel{color:#d8b4fe;} #barTag.even{color:#86efac;}
+  #barSliderRow{display:flex;align-items:center;gap:8px;margin-top:4px;}
+  .barEnd{font-size:11px;color:#7c8ea6;flex:0 0 auto;width:34px;line-height:1.25;}
+  .barEnd.r{text-align:right;}
+  #barSlider{
+    flex:1;height:44px;margin:0;background:transparent;
+    -webkit-appearance:none;appearance:none;touch-action:none;cursor:pointer;
+  }
+  #barSlider:focus{outline:none;}
+  #barSlider::-webkit-slider-runnable-track{
+    height:10px;border-radius:5px;
+    background:linear-gradient(90deg,rgba(251,146,60,.75),rgba(56,189,248,.55) 50%,rgba(167,139,250,.75));
+  }
+  #barSlider::-webkit-slider-thumb{
+    -webkit-appearance:none;width:30px;height:30px;margin-top:-10px;border-radius:50%;
+    background:radial-gradient(circle at 38% 34%,#e0f7ff,#38bdf8 70%,#0284c7);
+    border:2px solid #fff;box-shadow:0 0 12px rgba(125,211,252,.75);
+  }
+  #barSlider::-moz-range-track{height:10px;border-radius:5px;background:linear-gradient(90deg,rgba(251,146,60,.75),rgba(56,189,248,.55) 50%,rgba(167,139,250,.75));}
+  #barSlider::-moz-range-thumb{width:28px;height:28px;border-radius:50%;background:#38bdf8;border:2px solid #fff;}
+  #barPreview{font-size:11px;color:#8fb4d9;margin:2px 0 8px;text-align:center;letter-spacing:.2px;}
+  #barBtns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+  #barBtns button,#barFoot button{
+    min-height:46px;min-width:44px;border-radius:12px;padding:6px 4px;
+    font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;
+    border:1px solid rgba(120,170,255,.26);background:rgba(24,38,62,.95);color:#cfe0f5;
+    touch-action:manipulation;
+  }
+  #barBtns button:active,#barFoot button:active{background:rgba(34,54,86,.98);}
+  #barAttract{color:#fdba74;border-color:rgba(251,146,60,.35);}
+  #barRepel{color:#d8b4fe;border-color:rgba(167,139,250,.35);}
+  #barDel{color:#fca5a5;border-color:rgba(248,113,113,.4);background:rgba(52,20,24,.85);}
+  #barDel.armed{background:#b91c1c;color:#fff;border-color:#f87171;}
+  #barFoot{display:flex;align-items:center;gap:10px;margin-top:8px;}
+  #barUndo{flex:0 0 auto;padding:0 14px;color:#7dd3fc;border-color:rgba(125,211,252,.35);}
+  #barHint{flex:1;font-size:11px;color:#7c8ea6;line-height:1.4;min-width:0;}
+  #barGo{flex:0 0 auto;padding:0 18px;color:#04121f;background:linear-gradient(180deg,#7dd3fc,#38bdf8);border-color:#7dd3fc;}
+  @media (max-width:360px){
+    #bar{padding-left:10px;padding-right:10px;}
+    #barBtns{gap:6px;}
+    #barBtns button{font-size:11px;}
+    #barHint{display:none;}
+  }
 </style>
 </head>
 <body>
@@ -161,6 +224,31 @@
   <button id="undo">撤销</button>
   <button id="camReset">复位视角</button>
   <button id="restart">重来</button>
+</div>
+
+
+<div id="bar">
+  <div id="barHead">
+    <div id="barTitle">调力 · <span id="barPair">牛 ↔ 牛</span></div>
+    <div id="barVal">r₀ <b id="barR0">0</b> · <span id="barTag" class="even">平衡</span></div>
+  </div>
+  <div id="barSliderRow">
+    <span class="barEnd">拉近<br>吸引</span>
+    <input id="barSlider" type="range" min="-100" max="100" step="1" value="0">
+    <span class="barEnd r">推远<br>排斥</span>
+  </div>
+  <div id="barPreview">当前距离 0 · 平衡距离 0</div>
+  <div id="barBtns">
+    <button id="barAttract">一键吸引</button>
+    <button id="barRepel">一键排斥</button>
+    <button id="barReset">重置连接</button>
+    <button id="barDel">删除连接</button>
+  </div>
+  <div id="barFoot">
+    <button id="barUndo">撤销</button>
+    <div id="barHint">拖动滑块实时调力 · 调好点「继续」恢复演化</div>
+    <button id="barGo">继续 ▶</button>
+  </div>
 </div>
 
 <div id="result">
@@ -193,7 +281,7 @@ const CFG = {
   DAMP:         2.4,
   F_MAX:        3000,
   R0_MIN:       30,
-  R0_MAX:       460,
+  R0_MAX:       2000,   // 平衡距离上限（按相对比例映射，足够覆盖大屏远距离排斥）
   STAY_TIME:    0.45,
   FIXED_DT:     1 / 120,
   PICK_PAD:     48,
@@ -229,7 +317,7 @@ const LEVELS = [
   {
     name: '01 入圈',
     goal: '让所有牛都进入牧场',
-    hint: '点击两头牛建立连接，把圆点拖近，牛就会互相靠近。牛碰到金币或钻石即可拾取。',
+    hint: '点击两头牛建立连接，底部会弹出调力栏：把滑块往左拖（或点「一键吸引」），牛就会互相靠近。牛碰到金币或钻石即可拾取。',
     pastures:  [{ x: .50, y: .52, r: .16 }],
     obstacles: [],
     huts:      [],
@@ -289,7 +377,7 @@ const LEVELS = [
   {
     name: '06 三圈满员',
     goal: '每个牧场都要有牛，且所有存活牛都进牧场',
-    hint: '三个牧场一个都不能空着：分别把成对的牛拉到各自牧场的中点（拖近圆点即可）。',
+    hint: '三个牧场一个都不能空着：分别把成对的牛拉到各自牧场的中点（选中连接点「一键吸引」即可）。',
     requireCoverage: true,
     pastures:  [{ x: .20, y: .36, r: .12 }, { x: .80, y: .36, r: .12 }, { x: .50, y: .72, r: .12 }],
     obstacles: [{ x: .50, y: .36, r: .05 }, { x: .30, y: .62, r: .04 }, { x: .70, y: .62, r: .04 }],
@@ -357,12 +445,16 @@ const state = {
   huts: [],
   hunters: [],
   sel: null,
+  activeBond: null,    // 当前选中、正在底部操作栏调节的连接
+  sliderSnap: null,    // 拖动滑块前的连接快照（松手后写入撤销历史）
+  sliderOrig: 0,
+  barDelPress: null,   // 底部「删除连接」按住状态（移开/抖动取消）
   drag: null,
   deletePress: null,
   press: null,         // 按住检测：长按/双击判定
   info: null,          // 长按查看的物体 id
   history: [],         // 连接操作历史（创建 / 删除 / 改 r0），用于「撤销」
-  lastTap: null,       // 双击圆点重置用 { uid, t }
+  lastTap: null,
   kills: 0,            // 本关猎人赶走的狼数
   vipId: 0,            // 本关王牛 id（0 = 无）
   failReason: '',
@@ -421,9 +513,6 @@ function reflow(oldW, oldH){
   const rs = Math.min(W, H) / Math.min(oldW, oldH);
   const m = Math.min(W, H);
 
-  state.drag = null;
-  state.deletePress = null;
-
   for (const p of state.pastures){ p.x *= rx; p.y *= ry; p.r *= rs; }
   for (const o of state.obstacles){ o.x *= rx; o.y *= ry; o.r = Math.min(o.r * rs, m * 0.09); }
   for (const h of state.huts){ h.x *= rx; h.y *= ry; h.r *= rs; }
@@ -432,6 +521,7 @@ function reflow(oldW, oldH){
   for (const b of state.bonds){ b.r0 = clamp(b.r0 * rs, CFG.R0_MIN, CFG.R0_MAX); }
   for (const c of state.coins){ c.x *= rx; c.y *= ry; c.r *= rs; }
   state.effects.length = 0;
+  if (state.activeBond) syncBar();
   clampToBounds();
 }
 
@@ -492,8 +582,10 @@ function loadLevel(i){
   state.huts = [];
   state.hunters = [];
   state.sel = null;
-  state.drag = null;
-  state.deletePress = null;
+  state.activeBond = null;
+  state.sliderSnap = null;
+  state.sliderOrig = 0;
+  state.barDelPress = null;
   state.press = null;
   state.info = null;
   state.history = [];
@@ -517,6 +609,7 @@ function loadLevel(i){
   state.cam = { z: 1, x: 0, y: 0 };
   bondSeq = 0;
   hideResult();
+  resetBarUI();
   updateCamBtn();
 
   state.pastures = L.pastures.map(p => ({
@@ -608,7 +701,8 @@ function undoStep(){
   if (!state.history.length || state.done || state.failed) return;
   const snap = state.history.pop();
   state.bonds = snap.filter(b => b.a && b.b).map(b => ({ ...b }));
-  state.sel = null; state.drag = null; state.deletePress = null; state.press = null; state.info = null; state.lastTap = null;
+  state.sel = null; state.press = null; state.info = null; state.lastTap = null;
+  if (state.activeBond) closeBar(true);
   updateUndoBtn();
   setTip('已撤销上一步');
 }
@@ -649,17 +743,8 @@ function bondGeom(b){
   return { A, B, dx, dy, len, ux, uy, px: -uy, py: ux };
 }
 
-/* 界面元素随屏幕短边缩放（小屏收紧间距，大屏更舒展） */
+/* 界面元素随屏幕短边缩放（标签字号 / 命中宽度等） */
 const uiScale = () => clamp(Math.min(W, H) / 430, 0.82, 1.18);
-
-/* 点到线段的最近距离（用于调力杆杆身抓取） */
-function distSeg(px, py, a, b){
-  const dx = b.x - a.x, dy = b.y - a.y;
-  const l2 = dx * dx + dy * dy || 1;
-  let t = ((px - a.x) * dx + (py - a.y) * dy) / l2;
-  t = clamp(t, 0, 1);
-  return Math.hypot(px - (a.x + dx * t), py - (a.y + dy * t));
-}
 
 /* 屏幕坐标 ↔ 世界坐标（画布缩放 / 平移） */
 function toWorld(sx, sy){
@@ -695,90 +780,308 @@ function zoomAt(sx, sy, nz){
   updateCamBtn();
 }
 
-/* 所有连接的调力杆布局（双向对称手柄 + 对侧删除按钮）：
-   - 以连线中点为中心，向两端对称伸出长度为 r0 的调力杆，两端各有一个圆点，拖任意一端都能改 r0
-   - 调力杆在连线的 p 侧，× 删除按钮在连线的另一侧（镜像位置），两者绝不重叠
-   - 多个调力杆靠得太近时自动向外错开 */
-function layoutHandles(){
-  const list = [];
-  const k = uiScale();
-  const sep = CFG.HANDLE_SEP * k;
-  const bonds = state.bonds.filter(bondAlive).slice().sort((a, b) => (a.uid || 0) - (b.uid || 0));
-  for (const b of bonds){
-    const g = bondGeom(b);
-    if (!g) continue;
-    const mx = (g.A.x + g.B.x) / 2, my = (g.A.y + g.B.y) / 2;
-    const half = b.r0 / 2;
-    let off = CFG.CTRL_OFFSET * k;
-    let cx, cy, k1, k2, clash;
-    let guard = 0;
-    while (guard++ < 8){
-      cx = mx + g.px * off; cy = my + g.py * off;
-      k1 = { x: cx - g.ux * half, y: cy - g.uy * half };
-      k2 = { x: cx + g.ux * half, y: cy + g.uy * half };
-      clash = false;
-      for (const h of list){
-        if (Math.hypot(cx - h.cx, cy - h.cy) < sep){ clash = true; break; }
-        if (Math.hypot(k1.x - h.k1.x, k1.y - h.k1.y) < sep * .75 ||
-            Math.hypot(k2.x - h.k2.x, k2.y - h.k2.y) < sep * .75){ clash = true; break; }
-      }
-      if (!clash) break;
-      off += CFG.STACK_STEP * k;
-    }
-    list.push({
-      bond: b, uid: b.uid || 0, A: g.A, B: g.B,
-      ux: g.ux, uy: g.uy, px: g.px, py: g.py, len: g.len,
-      mx, my, cx, cy, k1, k2, off,
-      t1: { x: mx - g.ux * half, y: my - g.uy * half },
-      t2: { x: mx + g.ux * half, y: my + g.uy * half },
-      // × 放在连线的另一侧（调力杆中心的镜像位置）
-      del: { x: mx - g.px * off, y: my - g.py * off },
-    });
-  }
-  return list;
-}
-
-/* 统一判定按下点：调力杆（两端圆点 + 杆身）/ × 热区之间取离手指最近的那个。
-   多根调力杆仍互相重叠时，重复点按会在它们之间轮换。 */
-function pickBondAction(x, y){
-  const list = layoutHandles();
-  const k = uiScale();
-  const barPad = CFG.BAR_PAD * k;
-  let best = null, bestKind = null, bestD = Infinity;
-  const near = [];
-
-  for (const h of list){
-    const dKnob = Math.min(Math.hypot(x - h.k1.x, y - h.k1.y), Math.hypot(x - h.k2.x, y - h.k2.y));
-    const dBar = distSeg(x, y, h.k1, h.k2);
-    const dc = Math.min(dKnob, Math.max(0, dBar - (barPad - 8)));
-    if (dBar <= barPad + 8 || dKnob <= CFG.CTRL_PAD){
-      near.push({ h, d: dc });
-      if (dc < bestD){ bestD = dc; best = h; bestKind = 'control'; }
-    }
-    const dd = Math.hypot(x - h.del.x, y - h.del.y);
-    if (dd <= CFG.DEL_PAD && dd < bestD){ bestD = dd; best = h; bestKind = 'delete'; }
-  }
-
-  if (bestKind === 'control' && near.length > 1){
-    near.sort((a, b) => a.d - b.d);
-    const tied = near.filter(n => n.d - near[0].d < 8);
-    if (tied.length > 1 && state.lastPickedUid){
-      const idx = tied.findIndex(n => n.h.uid === state.lastPickedUid);
-      if (idx >= 0){
-        const next = tied[(idx + 1) % tied.length];
-        best = next.h; bestKind = 'control';
-      }
-    }
-  }
-  if (!best) return null;
-  if (bestKind === 'control') state.lastPickedUid = best.uid;
-  return { bond: best.bond, kind: bestKind, handle: best };
-}
-
 function bondAlive(b){
   const A = getEntity(b.a);
   const B = getEntity(b.b);
   return !!(A && B && A.alive && B.alive);
+}
+
+/* 点到线段的最近距离（用于点选连线） */
+function distSeg(px, py, a, b){
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy || 1;
+  let t = ((px - a.x) * dx + (py - a.y) * dy) / l2;
+  t = clamp(t, 0, 1);
+  return Math.hypot(px - (a.x + dx * t), py - (a.y + dy * t));
+}
+
+/* 点选连线：点击连接线附近即选中这条连接（在底部操作栏里调力） */
+function pickBondLine(x, y){
+  const k = uiScale();
+  const pad = 20 * k + 4;
+  let best = null, bd = Infinity;
+  for (const b of state.bonds){
+    if (!bondAlive(b)) continue;
+    const A = getEntity(b.a), B = getEntity(b.b);
+    const d = distSeg(x, y, A, B);
+    if (d <= pad && d < bd){ bd = d; best = b; }
+  }
+  return best;
+}
+
+/* 选中连接时画布上的视觉标记：连线高亮 + 对称的平衡距离范围 + 两端刻度 + r0 标签
+   （不再绘制可拖拽的控制点，所有精细调节都在底部操作栏） */
+function drawActiveBondOverlay(b){
+  const g = bondGeom(b);
+  if (!g) return;
+  const k = uiScale();
+  const { A, B, ux, uy, px, py, len } = g;
+  const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
+  const half = b.r0 / 2;
+  const t1 = { x: mx - ux * half, y: my - uy * half };
+  const t2 = { x: mx + ux * half, y: my + uy * half };
+  const diff = len - b.r0;
+  let tag = '平衡', col = '#86efac';
+  if (diff > 4){ tag = '吸引'; col = '#fdba74'; }
+  else if (diff < -4){ tag = '排斥'; col = '#d8b4fe'; }
+
+  ctx.save();
+  // 平衡距离覆盖范围（以连线中点对称，向两端同时伸出/收缩）
+  ctx.beginPath();
+  ctx.moveTo(t1.x, t1.y);
+  ctx.lineTo(t2.x, t2.y);
+  ctx.strokeStyle = diff > 4 ? 'rgba(251,146,60,.30)'
+    : diff < -4 ? 'rgba(167,139,250,.30)' : 'rgba(125,211,252,.30)';
+  ctx.lineWidth = 10 * k;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // 两端刻度
+  for (const tp of [t1, t2]){
+    ctx.beginPath();
+    ctx.moveTo(tp.x - px * 7 * k, tp.y - py * 7 * k);
+    ctx.lineTo(tp.x + px * 7 * k, tp.y + py * 7 * k);
+    ctx.strokeStyle = '#bae6fd';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(tp.x, tp.y, 3.4 * k, 0, TAU);
+    ctx.fillStyle = '#e0f2fe';
+    ctx.fill();
+  }
+
+  // r₀ 数值标签（贴在中点垂直方向）
+  const label = `r₀ ${Math.round(b.r0)} · ${tag}`;
+  const lx = mx + px * 30 * k, ly = my + py * 30 * k;
+  ctx.font = `700 ${Math.round(12 * k)}px ui-sans-serif,system-ui`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(label).width + 16;
+  ctx.fillStyle = 'rgba(8,14,26,.9)';
+  roundRectPath(lx - tw / 2, ly - 11 * k, tw, 22 * k, 9 * k);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(125,211,252,.35)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = col;
+  ctx.fillText(label, lx, ly + 0.5);
+  ctx.restore();
+}
+
+/* ============================================================
+   底部调力操作栏
+   ============================================================ */
+function resetBarUI(){
+  const bar = document.getElementById('bar'); if (bar) bar.classList.remove('show');
+  const hud = document.getElementById('hud'); if (hud) hud.classList.remove('bar-open');
+  const del = document.getElementById('barDel');
+  if (del){ del.classList.remove('armed'); del.textContent = '删除连接'; }
+}
+
+function bondLabel(e){
+  return e.type === 'cow' ? (e.vip ? '王牛' : '牛') : '狼';
+}
+
+/* 连接被选中 / 新建：自动暂停、弹出底部操作栏 */
+function openBar(b){
+  if (!b || !state.bonds.includes(b)) return;
+  const A = getEntity(b.a), B = getEntity(b.b);
+  if (!A || !B) return;
+  state.activeBond = b;
+  state.sel = null;
+  state.info = null;
+  state.sliderSnap = null;
+  state.sliderOrig = b.r0;
+  state.paused = true;
+  setStat('调力中', 'pause');
+  const bar = document.getElementById('bar'); if (bar) bar.classList.add('show');
+  const hud = document.getElementById('hud'); if (hud) hud.classList.add('bar-open');
+  const head = document.getElementById('barPair');
+  if (head) head.textContent = bondLabel(A) + ' ↔ ' + bondLabel(B);
+  syncBar();
+  focusOnBond(b);
+  setTip('拖动底部滑块调力 · 调好点「继续」');
+}
+
+/* 滑块映射：-100 = 尽量拉近（r0 = 0.4×当前距离），0 = 当前距离（无作用力），+100 = 尽量推远（1.9×）
+   以当前距离为基准做相对映射：双向对称、没有固定像素端点限制，任何屏幕尺寸下都能吸到底 / 推到底 */
+function sliderToR0(v, dist){
+  const t = clamp(Number(v) || 0, -100, 100);
+  const ratio = t >= 0 ? 1 + (t / 100) * 0.9 : 1 + (t / 100) * 0.6;
+  return clamp(dist * ratio, CFG.R0_MIN, CFG.R0_MAX);
+}
+function r0ToSlider(r0, dist){
+  const ratio = r0 / Math.max(dist, 1);
+  const t = ratio >= 1 ? ((ratio - 1) / 0.9) * 100 : ((ratio - 1) / 0.6) * 100;
+  return Math.round(clamp(t, -100, 100));
+}
+
+function syncBar(){
+  const b = state.activeBond;
+  if (!b || !state.bonds.includes(b)) return;
+  const A = getEntity(b.a), B = getEntity(b.b);
+  const slider = document.getElementById('barSlider');
+  if (slider && A && B){
+    const dist = Math.hypot(B.x - A.x, B.y - A.y);
+    slider.min = -100;
+    slider.max = 100;
+    slider.value = r0ToSlider(b.r0, dist);
+  }
+  updateBarInfo();
+}
+
+function updateBarInfo(){
+  const b = state.activeBond;
+  if (!b) return;
+  const A = getEntity(b.a), B = getEntity(b.b);
+  if (!A || !B) return;
+  const dist = Math.hypot(B.x - A.x, B.y - A.y);
+  const diff = dist - b.r0;
+  const r0El = document.getElementById('barR0');
+  if (r0El) r0El.textContent = String(Math.round(b.r0));
+  const tag = document.getElementById('barTag');
+  if (tag){
+    if (diff > 4){ tag.textContent = '相互吸引'; tag.className = 'attract'; }
+    else if (diff < -4){ tag.textContent = '相互排斥'; tag.className = 'repel'; }
+    else { tag.textContent = '平衡 · 无作用力'; tag.className = 'even'; }
+  }
+  const pv = document.getElementById('barPreview');
+  if (pv){
+    pv.textContent = `当前距离 ${Math.round(dist)} · 平衡距离 ${Math.round(b.r0)} → ` +
+      (diff > 4 ? '两端被拉近' : diff < -4 ? '两端被推远' : '保持不动');
+  }
+}
+
+/* 底部栏可能遮住当前连接：自动把视角向上挪一点，让连接中点露在栏上方 */
+function focusOnBond(b){
+  const bar = document.getElementById('bar');
+  const barH = bar && bar.offsetHeight ? bar.offsetHeight : 0;
+  if (!barH) return;
+  const A = getEntity(b.a), B = getEntity(b.b);
+  if (!A || !B) return;
+  const sy = ((A.y + B.y) / 2) * state.cam.z + state.cam.y;
+  const limit = H - barH - 24;
+  if (sy > limit){
+    state.cam.y -= (sy - limit);
+    clampCam(); updateCamBtn();
+  }
+}
+
+/* 滑块：拖动即实时改 r0；松手（change）时把改动写入撤销历史 */
+function sliderBegin(){
+  const b = state.activeBond;
+  if (!b || !state.bonds.includes(b)) return;
+  if (!state.sliderSnap){ state.sliderSnap = snapshotBonds(); state.sliderOrig = b.r0; }
+}
+function sliderInput(v){
+  const b = state.activeBond;
+  if (!b || !state.bonds.includes(b)) return;
+  const A = getEntity(b.a), B = getEntity(b.b);
+  if (!A || !B) return;
+  sliderBegin();
+  const val = Number(v);
+  if (!Number.isFinite(val)) return;
+  const dist = Math.hypot(B.x - A.x, B.y - A.y);
+  b.r0 = sliderToR0(val, dist);
+  updateBarInfo();
+}
+function sliderCommit(){
+  const b = state.activeBond;
+  if (b && state.sliderSnap && Math.abs(b.r0 - state.sliderOrig) > 0.5){
+    state.history.push(state.sliderSnap);
+    if (state.history.length > 30) state.history.shift();
+    updateUndoBtn();
+    setTip(`平衡距离 r₀ = ${Math.round(b.r0)} · 可点「撤销」回退`);
+  }
+  state.sliderSnap = null;
+  updateBarInfo();
+}
+
+function barSetR0(val, msg){
+  const b = state.activeBond;
+  if (!b || !state.bonds.includes(b)) return;
+  const nv = clamp(val, CFG.R0_MIN, CFG.R0_MAX);
+  if (Math.abs(nv - b.r0) > 0.5){
+    pushHistory();
+    b.r0 = nv;
+  }
+  syncBar();
+  setTip(msg || `平衡距离 r₀ = ${Math.round(b.r0)}`);
+}
+function barAttract(){
+  const b = state.activeBond; if (!b) return;
+  const A = getEntity(b.a), B = getEntity(b.b); if (!A || !B) return;
+  const d = Math.hypot(B.x - A.x, B.y - A.y);
+  barSetR0(d * 0.55, '一键吸引：平衡距离小于当前距离，两物体互相靠近');
+}
+function barRepel(){
+  const b = state.activeBond; if (!b) return;
+  const A = getEntity(b.a), B = getEntity(b.b); if (!A || !B) return;
+  const d = Math.hypot(B.x - A.x, B.y - A.y);
+  barSetR0(d * 1.45, '一键排斥：平衡距离大于当前距离，两物体互相推开');
+}
+function barReset(){
+  const b = state.activeBond; if (!b) return;
+  const A = getEntity(b.a), B = getEntity(b.b); if (!A || !B) return;
+  const d = Math.hypot(B.x - A.x, B.y - A.y);
+  barSetR0(d, '已重置：平衡距离 = 当前距离（暂无作用力）');
+}
+
+/* 底部「删除连接」：按住后原地松手才删，移开/抖动取消；删除后可撤销 */
+function barDelDown(e){
+  const b = state.activeBond; if (!b) return;
+  if (e && e.preventDefault) e.preventDefault();
+  state.barDelPress = { x: e && typeof e.clientX === 'number' ? e.clientX : 0, y: e && typeof e.clientY === 'number' ? e.clientY : 0 };
+  const del = document.getElementById('barDel');
+  if (del){ del.classList.add('armed'); del.textContent = '松开删除'; }
+}
+function cancelBarDel(){
+  state.barDelPress = null;
+  const del = document.getElementById('barDel');
+  if (del){ del.classList.remove('armed'); del.textContent = '删除连接'; }
+}
+function barDelMove(e){
+  if (!state.barDelPress) return;
+  const dx = ((e && e.clientX) || 0) - state.barDelPress.x;
+  const dy = ((e && e.clientY) || 0) - state.barDelPress.y;
+  if (Math.hypot(dx, dy) > CFG.DEL_SLOP) cancelBarDel();
+}
+function barDeleteNow(){
+  const b = state.activeBond;
+  if (!b || !state.bonds.includes(b)) return;
+  pushHistory();
+  state.bonds = state.bonds.filter(x => x !== b);
+  state.sel = null;
+  closeBar(true);
+  updateUndoBtn();
+  setTip('已删除连接 · 可点「撤销」恢复');
+}
+function barDelUp(e){
+  if (!state.barDelPress) return;
+  const p = state.barDelPress;
+  state.barDelPress = null;
+  const del = document.getElementById('barDel');
+  if (del){ del.classList.remove('armed'); del.textContent = '删除连接'; }
+  if (e && e.type === 'pointercancel') return;
+  if (e && typeof e.clientX === 'number' && typeof e.clientY === 'number'){
+    // 松手时若已不在按钮附近（无布局信息的测试环境跳过此判定）
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > CFG.DEL_SLOP) return;
+  }
+  barDeleteNow();
+}
+
+/* 关闭底部栏并恢复演化 */
+function closeBar(resume){
+  state.activeBond = null;
+  state.sliderSnap = null;
+  state.sliderOrig = 0;
+  cancelBarDel();
+  resetBarUI();
+  if (resume !== false && touches.size === 0 && !state.done && !state.failed){
+    state.paused = false;
+    setStat('演化中');
+  }
 }
 
 /* ============================================================
@@ -817,6 +1120,7 @@ function calcStars(){
 function dropEntity(e){
   state.bonds = state.bonds.filter(b => b.a !== e.id && b.b !== e.id);
   if (state.sel === e) state.sel = null;
+  if (state.activeBond && !state.bonds.includes(state.activeBond)) closeBar(true);
 }
 
 /* 瞬时反馈特效：被吃（bite）、猎人击杀（slash）、拾取（coin / gem） */
@@ -1148,7 +1452,9 @@ function failLevel(reason){
   if (state.done || state.failed) return;
   state.failed = true;
   state.failReason = reason;
-  state.sel = null; state.drag = null; state.deletePress = null; state.press = null; state.info = null;
+  state.activeBond = null;
+  state.sel = null; state.press = null; state.info = null;
+  resetBarUI();
   updateUndoBtn();
   setStat('失败 ✗', 'fail');
   setTip(reason + '，可以马上重试本关');
@@ -1270,7 +1576,9 @@ function checkEnd(dt){
     state.stayTime += dt;
     if (state.stayTime >= CFG.STAY_TIME){
       state.done = true;
-      state.sel = null; state.drag = null; state.deletePress = null; state.press = null; state.info = null;
+      state.activeBond = null;
+      state.sel = null; state.press = null; state.info = null;
+      resetBarUI();
       const stars = calcStars();
       state.stars = stars;
 
@@ -1939,122 +2247,6 @@ function roundRectPath(x, y, w, h, r){
   ctx.closePath();
 }
 
-/* 单条连接的控制层：双向调力杆（两端圆点均可拖动） + 对侧 × 删除按钮 */
-function drawBondControl(b, h){
-  const isDrag = !!(state.drag && state.drag.bond === b);
-  const t = performance.now() / 1000;
-  const k = uiScale();
-  const knobR = CFG.KNOB_R * k;
-
-  // 平衡位置刻度 → 杆两端的细杆
-  ctx.strokeStyle = isDrag ? 'rgba(125,211,252,.65)' : 'rgba(120,170,255,.26)';
-  ctx.lineWidth = isDrag ? 1.4 : 1;
-  ctx.beginPath();
-  ctx.moveTo(h.t1.x, h.t1.y); ctx.lineTo(h.k1.x, h.k1.y);
-  ctx.moveTo(h.t2.x, h.t2.y); ctx.lineTo(h.k2.x, h.k2.y);
-  ctx.stroke();
-
-  ctx.fillStyle = isDrag ? '#7dd3fc' : 'rgba(125,211,252,.75)';
-  for (const tp of [h.t1, h.t2]){
-    ctx.beginPath(); ctx.arc(tp.x, tp.y, 3.2 * k, 0, TAU); ctx.fill();
-  }
-
-  // 调力杆杆身：长度 = r0，以连线中点为中心向两端对称延伸
-  ctx.beginPath();
-  ctx.moveTo(h.k1.x, h.k1.y); ctx.lineTo(h.k2.x, h.k2.y);
-  ctx.strokeStyle = isDrag ? 'rgba(125,211,252,.85)' : 'rgba(96,165,250,.55)';
-  ctx.lineWidth = isDrag ? 5 : 3.5;
-  ctx.lineCap = 'round';
-  ctx.stroke();
-  ctx.lineCap = 'butt';
-
-  // 两端圆点：都可拖动；箭头朝外，提示向外拖 = 加长（拉远），向内拖 = 缩短（拉近）
-  for (const [kp, dir] of [[h.k1, -1], [h.k2, 1]]){
-    const activeSide = isDrag && state.drag.side === dir;
-    if (activeSide){
-      ctx.beginPath();
-      ctx.arc(kp.x, kp.y, knobR + 7 + Math.sin(t * 6) * 1.5, 0, TAU);
-      ctx.strokeStyle = 'rgba(125,211,252,.4)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    ctx.arc(kp.x, kp.y, knobR + (activeSide ? 2 : 0), 0, TAU);
-    ctx.fillStyle = activeSide ? '#7dd3fc' : '#38bdf8';
-    ctx.fill();
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 1.8;
-    ctx.stroke();
-
-    ctx.save();
-    ctx.translate(kp.x, kp.y);
-    ctx.rotate(Math.atan2(h.uy * dir, h.ux * dir));
-    ctx.fillStyle = 'rgba(255,255,255,.88)';
-    ctx.beginPath();
-    ctx.moveTo(knobR * .55, 0);
-    ctx.lineTo(-knobR * .35, knobR * .42);
-    ctx.lineTo(-knobR * .35, -knobR * .42);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // 拖动时：杆中央上方显示 r0 数值 + 当前是吸引还是排斥
-  if (isDrag){
-    const r = Math.hypot(h.B.x - h.A.x, h.B.y - h.A.y);
-    const diff = r - b.r0;
-    let tag = '平衡', col = '#bfe4ff';
-    if (diff > 2){ tag = '吸引'; col = '#fdba74'; }
-    else if (diff < -2){ tag = '排斥'; col = '#d8b4fe'; }
-    const label = `r₀ ${Math.round(b.r0)} · ${tag}`;
-    const lx = h.cx, ly = h.cy - knobR - 22;
-    ctx.save();
-    ctx.font = `700 ${Math.round(12 * k)}px ui-sans-serif,system-ui`;
-    ctx.textAlign = 'center';
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = 'rgba(4,7,14,.88)';
-    ctx.strokeText(label, lx, ly);
-    ctx.fillStyle = col;
-    ctx.fillText(label, lx, ly);
-    ctx.restore();
-
-    // 手指落点提示环
-    if (state.drag.fx != null){
-      ctx.beginPath();
-      ctx.arc(state.drag.fx, state.drag.fy, 18 * k, 0, TAU);
-      ctx.strokeStyle = 'rgba(125,211,252,.28)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    }
-  }
-
-  // × 删除按钮：在连线的另一侧（调力杆的镜像方向），与调力杆分开
-  const pressed = !!(state.deletePress && state.deletePress.bond === b);
-  const dr = CFG.DEL_R * k + (pressed ? 2 : 0);
-  if (pressed){
-    ctx.beginPath();
-    ctx.arc(h.del.x, h.del.y, dr + 5, 0, TAU);
-    ctx.strokeStyle = 'rgba(255,255,255,.5)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  ctx.arc(h.del.x, h.del.y, dr, 0, TAU);
-  ctx.fillStyle = pressed ? '#ef4444' : 'rgba(248,113,113,.92)';
-  ctx.fill();
-  ctx.strokeStyle = pressed ? '#fff' : 'rgba(255,255,255,.85)';
-  ctx.lineWidth = pressed ? 2.4 : 1.6;
-  ctx.stroke();
-
-  const xk = pressed ? 6.5 : 5.5;
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = 2.2;
-  ctx.beginPath();
-  ctx.moveTo(h.del.x - xk, h.del.y - xk); ctx.lineTo(h.del.x + xk, h.del.y + xk);
-  ctx.moveTo(h.del.x + xk, h.del.y - xk); ctx.lineTo(h.del.x - xk, h.del.y + xk);
-  ctx.stroke();
-}
-
 function render(){
   const t = performance.now() / 1000;
   const g = ctx.createRadialGradient(W/2, H/2, 0, W/2, H/2, Math.max(W, H) * .8);
@@ -2113,25 +2305,39 @@ function render(){
     if (!c.taken) drawPickup(c);
   }
 
-  // 连接线：按张力着色 + 力方向箭头预览
+  // 连接线：按张力着色 + 力方向箭头预览；选中的连接高亮并显示对称的平衡距离标记
+  const activeB = state.activeBond;
   for (const b of state.bonds){
     if (!bondAlive(b)) continue;
     const A = getEntity(b.a);
     const B = getEntity(b.b);
     const r = Math.hypot(B.x - A.x, B.y - A.y) || 1e-6;
-    const isDrag = !!(state.drag && state.drag.bond === b);
-    const tn = bondTension(r, b.r0, isDrag);
+    const active = b === activeB;
 
+    if (active){
+      // 选中高亮光晕 + 平衡距离范围/两端刻度/r₀ 标签（不可拖拽）
+      ctx.beginPath();
+      ctx.moveTo(A.x, A.y);
+      ctx.lineTo(B.x, B.y);
+      ctx.strokeStyle = 'rgba(125,211,252,.26)';
+      ctx.lineWidth = 12 * uiScale();
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+      drawActiveBondOverlay(b);
+    }
+
+    const tn = bondTension(r, b.r0, active);
     ctx.beginPath();
     ctx.moveTo(A.x, A.y);
     ctx.lineTo(B.x, B.y);
     ctx.strokeStyle = tn.color;
-    ctx.lineWidth = tn.width;
+    ctx.lineWidth = tn.width + (active ? 0.8 : 0);
     ctx.lineCap = 'round';
     ctx.stroke();
     ctx.lineCap = 'butt';
 
-    drawForceArrows(A, B, r, b, isDrag);
+    drawForceArrows(A, B, r, b, active);
   }
 
   for (const hut of state.huts) drawHut(hut.x, hut.y, hut.r, hut.hunterActive, hut.rest / CFG.HUNTER_REST);
@@ -2193,11 +2399,6 @@ function render(){
     ctx.restore();
   }
 
-  // 连接控制点（自动避让重叠）：画在最上层
-  for (const h of layoutHandles()){
-    drawBondControl(h.bond, h);
-  }
-
   // 长按查看的信息卡
   drawInfoCard();
 
@@ -2229,7 +2430,7 @@ function checkLongPress(){
   }
 }
 
-const touches = new Map();   // 所有按在画布上的指针（屏幕坐标）
+const touches = new Map();   // 画布上按下的指针（屏幕坐标），用于双指缩放/平移
 let pinch = null;            // 双指缩放 / 平移状态
 
 function eventScreen(e){
@@ -2243,22 +2444,17 @@ function startPinch(){
   const mid = { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
   const d = Math.hypot(p1.x - p2.x, p1.y - p2.y) || 1;
   const anchor = toWorld(mid.x, mid.y);
-
-  // 中断进行中的单指操作（拖动中的 r0 若已改变则写入撤销历史）
-  if (state.drag){
-    const d0 = state.drag;
-    if (d0.moved && state.bonds.includes(d0.bond) && Math.abs(d0.bond.r0 - d0.origR0) > 0.5){
-      state.history.push(d0.snapshot);
-      if (state.history.length > 30) state.history.shift();
-      updateUndoBtn();
-    }
-  }
-  state.drag = null; state.deletePress = null; state.press = null; state.info = null;
+  state.press = null; state.info = null;
   state.paused = true;
-  setStat('暂停中', 'pause');
+  if (!state.activeBond) setStat('暂停中', 'pause');
   pinch = { anchor, d0: d, z0: state.cam.z };
 }
 
+/* 画布上的操作已精简为三件事：
+   1) 点物体 → 选中 / 建立连接（新连接自动暂停并弹出底部调力栏）
+   2) 点连线 → 选中该连接，弹出底部调力栏
+   3) 按住画布暂时暂停（松手恢复）；双指缩放 / 平移画布
+   所有调力、重置、删除都在底部操作栏完成，画布上不再放可拖拽控制点 */
 function pointerDown(e){
   e.preventDefault();
   const sc = eventScreen(e);
@@ -2271,80 +2467,68 @@ function pointerDown(e){
   }
 
   if (state.done || state.failed){ touches.delete(e.pointerId); return; }
-  if (state.drag || state.deletePress || state.press){ touches.delete(e.pointerId); return; }
+  if (state.press){ touches.delete(e.pointerId); return; }
 
   state.info = null;
   state.paused = true;
-  setStat('暂停中', 'pause');
+  if (!state.activeBond) setStat('暂停中', 'pause');
 
   const w = toWorld(sc.x, sc.y);
   const x = w.x, y = w.y;
 
-  const hit = pickBondAction(x, y);
-
-  if (hit && hit.kind === 'delete'){
-    // × 不“按下即删”：按下只进入待删除状态，原地松手才真正删除，移开即取消
-    state.deletePress = { bond: hit.bond, x, y, pointerId: e.pointerId };
-    canvas.setPointerCapture(e.pointerId);
-    setTip('松开手指删除这条连接，移开则取消');
-    return;
-  }
-
-  if (hit && hit.kind === 'control'){
-    // 调力杆：抓住任意一端（或杆身）都能调；以连线中点为轴双向对称延伸
-    const b = hit.bond;
-    const g = bondGeom(b);
-    if (g){
-      const proj = (x - g.A.x) * g.ux + (y - g.A.y) * g.uy;
-      state.drag = {
-        bond: b, pointerId: e.pointerId,
-        x, y, fx: x, fy: y,
-        moved: false, snapshot: snapshotBonds(), origR0: b.r0,
-        side: proj >= g.len / 2 ? 1 : -1,
-        proj0: proj,
-      };
-      canvas.setPointerCapture(e.pointerId);
-      setTip('拖动任意一端调距离（两端对称延伸）· 双击重置 · 点 × 删除');
-      return;
-    }
-  }
-
+  // 1) 点到物体
   const ent = pickEntity(x, y);
-  if (!ent){
-    state.sel = null;
-    setTip('点击两个物体建立连接');
+  if (ent){
+    if (state.activeBond) closeBar(false);   // 收起操作栏（保持暂停，后续按流程处理）
+
+    if (state.sel === null){
+      state.sel = ent;
+      state.press = { entity: ent, pointerId: e.pointerId, x, y, moved: false, long: false, t0: performance.now() };
+      setTip('已选中，再点一个物体连接（长按可查看状态）');
+    } else if (state.sel === ent){
+      state.sel = null;
+      setTip('点击两个物体建立连接，点连线可调力');
+    } else {
+      const ia = state.sel.id;
+      const ib = ent.id;
+      const exists = state.bonds.find(b =>
+        (b.a === ia && b.b === ib) || (b.a === ib && b.b === ia)
+      );
+      if (!exists){
+        const A = state.sel, B = ent;
+        const dist = Math.hypot(B.x - A.x, B.y - A.y);
+        pushHistory();   // 记录创建前的连接列表，可撤销
+        // 初始平衡距离 = 当前距离：连接建立后先不施力，自动暂停并进入底部调力
+        const nb = {
+          a: ia, b: ib,
+          r0: clamp(dist, CFG.R0_MIN, CFG.R0_MAX),
+          uid: ++bondSeq,
+        };
+        state.bonds.push(nb);
+        state.sel = null;
+        openBar(nb);
+        setTip('连接已建立（暂无作用力）· 在底部调力栏拖动滑块，或点预设');
+      } else {
+        state.sel = null;
+        openBar(exists);   // 已有连接：选中它直接调力
+      }
+    }
     return;
   }
 
-  if (state.sel === null){
-    state.sel = ent;
-    state.press = { entity: ent, pointerId: e.pointerId, x, y, moved: false, long: false, t0: performance.now() };
-    setTip('已选中，再点一个物体连接（长按可查看状态）');
-  } else if (state.sel === ent){
+  // 2) 点到连接线 → 选中连接，弹出底部调力栏
+  const line = pickBondLine(x, y);
+  if (line){
     state.sel = null;
-    setTip('点击两个物体建立连接');
-  } else {
-    const ia = state.sel.id;
-    const ib = ent.id;
-    const exists = state.bonds.find(b =>
-      (b.a === ia && b.b === ib) || (b.a === ib && b.b === ia)
-    );
-    if (!exists){
-      const A = state.sel, B = ent;
-      const dist = Math.hypot(B.x - A.x, B.y - A.y);
-      pushHistory();   // 记录创建前的连接列表，供「撤销」使用
-      // 初始平衡距离 = 当前距离：连接建立后先不施力，等玩家调好再动
-      state.bonds.push({
-        a: ia, b: ib,
-        r0: clamp(dist, CFG.R0_MIN, CFG.R0_MAX),
-        uid: ++bondSeq,
-      });
-      setTip('连接建立（暂无作用力）· 拖动调力杆两端拉近或推远才会动');
-    } else {
-      setTip('这两个物体之间已经有连接了');
-    }
-    state.sel = null;
+    cancelBarDel();
+    openBar(line);
+    return;
   }
+
+  // 3) 点空白 → 收起操作栏并取消选中（松手后恢复演化）
+  if (state.activeBond) closeBar(false);
+  state.sel = null;
+  setTip('点击两个物体建立连接，点连线可调力');
 }
 
 function pointerMove(e){
@@ -2374,41 +2558,11 @@ function pointerMove(e){
 
   if (!touches.has(e.pointerId)) return;
   const w = toWorld(sc.x, sc.y);
-  const x = w.x, y = w.y;
 
   if (state.press){
     if (e.pointerId !== state.press.pointerId) return;
-    if (Math.hypot(x - state.press.x, y - state.press.y) > 10) state.press.moved = true;
-    return;
+    if (Math.hypot(w.x - state.press.x, w.y - state.press.y) > 10) state.press.moved = true;
   }
-
-  if (state.deletePress){
-    if (e.pointerId !== state.deletePress.pointerId) return;
-    e.preventDefault();
-    const p = state.deletePress;
-    if (Math.hypot(x - p.x, y - p.y) > CFG.DEL_SLOP){
-      state.deletePress = null;
-      setTip('已取消删除 · 拖动调力杆调距离 · 双击重置 · 点 × 删除');
-    }
-    return;
-  }
-
-  if (!state.drag) return;
-  if (e.pointerId !== state.drag.pointerId) return;
-  e.preventDefault();
-
-  const d = state.drag;
-  if (Math.hypot(x - d.x, y - d.y) > 3 / state.cam.z) d.moved = true;
-  d.fx = x; d.fy = y;
-
-  const b = d.bond;
-  const g = bondGeom(b);
-  if (!g) return;
-
-  const proj = (x - g.A.x) * g.ux + (y - g.A.y) * g.uy;
-  const delta = proj - d.proj0;
-  // 拖右端向右 / 拖左端向左 → r0 增加；杆长变化 2×位移，两端对称伸展
-  b.r0 = clamp(d.origR0 + 2 * d.side * delta, CFG.R0_MIN, CFG.R0_MAX);
 }
 
 function pointerUp(e){
@@ -2417,9 +2571,9 @@ function pointerUp(e){
 
   if (pinch){
     if (touches.size < 2) pinch = null;
-    if (touches.size === 0 && state.paused){
+    if (touches.size === 0 && state.paused && !state.activeBond && !state.done && !state.failed){
       state.paused = false;
-      if (!state.done && !state.failed) setStat('演化中');
+      setStat('演化中');
     }
     return;
   }
@@ -2429,72 +2583,12 @@ function pointerUp(e){
     state.press = null;
   }
 
-  if (state.deletePress){
-    if (e && e.pointerId !== state.deletePress.pointerId) return;
-    const p = state.deletePress;
-    state.deletePress = null;
-
-    if (cancel){
-      setTip('已取消删除 · 拖动调力杆调距离 · 双击重置 · 点 × 删除');
-    } else {
-      const sc = eventScreen(e);
-      const w = toWorld(sc.x, sc.y);
-      // 只有手指基本没动、且松开时仍停在 × 上，才真正删除
-      const moved = Math.hypot(w.x - p.x, w.y - p.y);
-      const handle = layoutHandles().find(h => h.bond === p.bond);
-      const stillOn = handle && Math.hypot(handle.del.x - w.x, handle.del.y - w.y) <= CFG.DEL_PAD;
-
-      if (moved <= CFG.DEL_SLOP && stillOn && state.bonds.includes(p.bond)){
-        pushHistory();   // 记录删除前的连接列表，可撤销
-        state.bonds = state.bonds.filter(b => b !== p.bond);
-        state.sel = null;
-        updateUndoBtn();
-        setTip('已删除 · 可点「撤销」恢复');
-      } else {
-        setTip('已取消删除 · 拖动调力杆调距离 · 双击重置 · 点 × 删除');
-      }
-    }
-  }
-
-  if (state.drag){
-    if (e && e.pointerId !== state.drag.pointerId) return;
-    const d = state.drag;
-    state.drag = null;
-
-    if (!cancel){
-      const b = d.bond;
-      if (!d.moved && state.bonds.includes(b)){
-        // 未拖动 = 点击圆点：340ms 内再点一次 = 把 r0 重置为当前距离（单条连接重置）
-        const now = performance.now();
-        if (state.lastTap && state.lastTap.uid === b.uid && now - state.lastTap.t < CFG.DOUBLE_TAP_MS){
-          const A = getEntity(b.a), B = getEntity(b.b);
-          if (A && B){
-            pushHistory();
-            b.r0 = clamp(Math.hypot(B.x - A.x, B.y - A.y), CFG.R0_MIN, CFG.R0_MAX);
-            setTip('已重置：平衡距离 = 当前距离（暂无作用力）');
-          }
-          state.lastTap = null;
-        } else {
-          state.lastTap = { uid: b.uid, t: now };
-          setTip('拖动任意一端调距离 · 再点一次圆点可重置');
-        }
-      } else {
-        const changed = Math.abs(b.r0 - d.origR0) > 0.5;
-        if (changed){
-          state.history.push(d.snapshot);
-          if (state.history.length > 30) state.history.shift();
-          updateUndoBtn();
-        }
-        state.lastTap = null;
-        setTip(`平衡距离 r₀ = ${Math.round(b.r0)} · 可点「撤销」回退`);
-      }
-    }
-  }
-
-  if (state.paused && !state.drag && !state.deletePress && !state.press && touches.size === 0){
+  // 底部操作栏打开时保持暂停（调好点「继续」或点空白关闭后恢复）
+  if (state.paused && !state.activeBond && touches.size === 0 && !state.done && !state.failed){
     state.paused = false;
-    if (!state.done && !state.failed) setStat('演化中');
+    setStat('演化中');
   }
+  void cancel;
 }
 
 canvas.addEventListener('pointerdown', pointerDown, { passive: false });
@@ -2518,6 +2612,31 @@ document.getElementById('restart').addEventListener('click', () => {
 
 document.getElementById('undo').addEventListener('click', undoStep);
 document.getElementById('camReset').addEventListener('click', camReset);
+
+/* ---------- 底部调力操作栏事件绑定 ---------- */
+const barSliderEl = document.getElementById('barSlider');
+barSliderEl.addEventListener('pointerdown', sliderBegin);
+barSliderEl.addEventListener('input', (e) => {
+  const v = e && e.target ? e.target.value : barSliderEl.value;
+  sliderInput(v);
+});
+barSliderEl.addEventListener('change', (e) => {
+  const v = e && e.target ? e.target.value : barSliderEl.value;
+  sliderInput(v);
+  sliderCommit();
+});
+document.getElementById('barAttract').addEventListener('click', barAttract);
+document.getElementById('barRepel').addEventListener('click', barRepel);
+document.getElementById('barReset').addEventListener('click', barReset);
+document.getElementById('barUndo').addEventListener('click', undoStep);
+document.getElementById('barGo').addEventListener('click', () => closeBar(true));
+
+const barDelEl = document.getElementById('barDel');
+barDelEl.addEventListener('pointerdown', barDelDown);
+barDelEl.addEventListener('pointermove', barDelMove);
+barDelEl.addEventListener('pointerup', barDelUp);
+barDelEl.addEventListener('pointercancel', barDelUp);
+barDelEl.addEventListener('pointerleave', (e) => { if (state.barDelPress) cancelBarDel(); });
 
 // 结算弹窗按钮：失败 / 通关都能一键重试或进入下一关
 document.getElementById('resRetry').addEventListener('click', () => {
