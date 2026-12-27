@@ -157,6 +157,12 @@
   #barHead{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;font-weight:700;letter-spacing:.3px;}
   #barTitle{color:#cfe0f5;}
   #barTitle span{color:#7dd3fc;}
+  #barKind{
+    display:inline-block;margin-left:4px;padding:1px 7px;border-radius:9px;
+    font-size:10px;font-weight:700;vertical-align:1px;letter-spacing:.2px;
+  }
+  #barKind.inner{color:#9fc0dd;border:1px solid rgba(120,170,255,.3);background:rgba(56,189,248,.08);}
+  #barKind.outer{color:#fde68a;border:1px solid rgba(251,191,36,.4);background:rgba(251,191,36,.12);}
   #barVal{font-size:12px;color:#9fc0dd;white-space:nowrap;}
   #barVal b{color:#e0f2fe;font-size:14px;}
   #barTag.attract{color:#fdba74;} #barTag.repel{color:#d8b4fe;} #barTag.even{color:#86efac;}
@@ -196,6 +202,29 @@
   #barUndo{flex:0 0 auto;padding:0 14px;color:#7dd3fc;border-color:rgba(125,211,252,.35);}
   #barHint{flex:1;font-size:11px;color:#7c8ea6;line-height:1.4;min-width:0;}
   #barGo{flex:0 0 auto;padding:0 18px;color:#04121f;background:linear-gradient(180deg,#7dd3fc,#38bdf8);border-color:#7dd3fc;}
+  /* 缺少外力 / 死锁提示条 */
+  #deadlock{
+    position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));
+    transform:translate(-50%,12px);
+    width:min(540px,calc(100% - 24px));z-index:8;
+    padding:10px 12px;border-radius:14px;
+    background:rgba(30,18,6,.96);
+    border:1px solid rgba(251,191,36,.5);
+    box-shadow:0 10px 30px rgba(0,0,0,.5);
+    opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;
+  }
+  #deadlock.show{opacity:1;transform:translate(-50%,0);pointer-events:auto;}
+  #dlText{font-size:12px;line-height:1.55;color:#fde68a;}
+  #dlText b{color:#fff;}
+  #dlBtns{display:flex;gap:8px;margin-top:8px;}
+  #dlBtns button{
+    flex:1;min-height:40px;border-radius:10px;padding:6px 8px;
+    font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;
+    border:1px solid rgba(251,191,36,.35);background:rgba(60,42,16,.95);color:#fde68a;
+    touch-action:manipulation;
+  }
+  #dlBtns button.hide{display:none;}
+  #dlRetry{background:rgba(56,30,14,.95);color:#fdba74;}
   @media (max-width:360px){
     #bar{padding-left:10px;padding-right:10px;}
     #barBtns{gap:6px;}
@@ -229,7 +258,7 @@
 
 <div id="bar">
   <div id="barHead">
-    <div id="barTitle">调力 · <span id="barPair">牛 ↔ 牛</span></div>
+    <div id="barTitle">调力 · <span id="barPair">牛 ↔ 牛</span><span id="barKind" class="inner">内力 · 只改形状</span></div>
     <div id="barVal">r₀ <b id="barR0">0</b> · <span id="barTag" class="even">平衡</span></div>
   </div>
   <div id="barSliderRow">
@@ -248,6 +277,14 @@
     <button id="barUndo">撤销</button>
     <div id="barHint">拖动滑块实时调力 · 调好点「继续」恢复演化</div>
     <button id="barGo">继续 ▶</button>
+  </div>
+</div>
+
+<div id="deadlock">
+  <div id="dlText">缺少外力：内力只会改变牛群形状。把牛连到 <b>牧场木桩 / 障碍柱 / 小屋 / 狼窝</b> 才能整体移动牛群。</div>
+  <div id="dlBtns">
+    <button id="dlWolf">刷新狼群</button>
+    <button id="dlRetry">重试本关</button>
   </div>
 </div>
 
@@ -306,6 +343,9 @@ const CFG = {
   HUNTER_WAKE:  0.9,   // 被唤醒后出屋前摇（秒）
   HUNTER_REST:  2.5,   // 猎人回屋后小屋冷却（秒），防止连续唤醒
   HUT_TRIGGER:  10,
+  WOLF_STUN:    8.0,   // 狼被猎人赶回狼窝后的晕眩时间（秒），之后会重新出来；狼不会被杀光
+  DEADLOCK_T:   2.4,   // 缺少外力且质心无进展的判定时间（秒）
+  DEADLOCK_QUIET: 1.2, // 牛群基本静止的累计时间
   COIN_VALUE:   1,     // 金币面值
   GEM_VALUE:    5,     // 钻石面值
 };
@@ -315,103 +355,155 @@ const CFG = {
    ============================================================ */
 const LEVELS = [
   {
+    // 每个牧场中心自动有一根可连接的「木桩」锚点；障碍柱、小屋、狼窝同样可连接（静态锚点，无限质量）
+    // solution：参考通关操作序列（离线验证脚本 verify_levels.js 会逐步回放，确保每关一定有解）
     name: '01 入圈',
     goal: '让所有牛都进入牧场',
-    hint: '点击两头牛建立连接，底部会弹出调力栏：把滑块往左拖（或点「一键吸引」），牛就会互相靠近。牛碰到金币或钻石即可拾取。',
+    hint: '先点一头牛，再点牧场中央的「木桩」建立连接；底部弹出调力栏后把滑块拖到最左（或点「一键吸引」），牛就会被拉进牧场。牛碰到金币或钻石即可拾取。',
     pastures:  [{ x: .50, y: .52, r: .16 }],
     obstacles: [],
     huts:      [],
     cows:      [{ x: .18, y: .52 }, { x: .82, y: .52 }],
     wolves:    [],
-    coins:     [{ x: .30, y: .52 }, { x: .38, y: .52 }, { x: .70, y: .52 }],
-    gems:      [{ x: .50, y: .52 }],
+    coins:     [{ x: .28, y: .52 }, { x: .38, y: .52 }, { x: .62, y: .52 }],
+    gems:      [{ x: .72, y: .52 }],
+    solution: [
+      { a: 'cow0', b: 'post0', r0: 'min', wait: 2.4 },
+      { a: 'cow1', b: 'post0', r0: 'min', wait: 2.4 },
+    ],
   },
   {
     name: '02 双圈',
     goal: '让所有牛都进入牧场（每个牧场都有牛 + 全员存活 = 5 星）',
-    hint: '必须所有牛都进牧场才通关。想拿 5 星，要让两个牧场各有牛、且不损失任何牛。',
+    hint: '每个牧场中心都有可连接的「木桩」锚点：把牛连到木桩，拖到底或点「一键吸引」，牛就被拉进牧场。想拿 5 星，两个牧场都要有牛、且不损失任何牛。',
     pastures:  [{ x: .26, y: .34, r: .14 }, { x: .74, y: .66, r: .14 }],
     obstacles: [],
     huts:      [],
     cows:      [{ x: .14, y: .74 }, { x: .86, y: .26 }, { x: .50, y: .18 }, { x: .50, y: .82 }],
     wolves:    [],
-    coins:     [{ x: .23, y: .60 }, { x: .41, y: .32 }, { x: .77, y: .40 }],
-    gems:      [{ x: .68, y: .54 }],
+    coins:     [{ x: .20, y: .54 }, { x: .80, y: .46 }, { x: .62, y: .74 }],
+    gems:      [{ x: .38, y: .26 }],
+    solution: [
+      { a: 'cow0', b: 'post0', r0: 'min', wait: 2.4 },
+      { a: 'cow2', b: 'post0', r0: 'min', wait: 2.4 },
+      { a: 'cow1', b: 'post1', r0: 'min', wait: 2.4 },
+      { a: 'cow3', b: 'post1', r0: 'min', wait: 2.4 },
+    ],
   },
   {
     name: '03 障碍',
     goal: '绕过障碍让所有牛都进入牧场',
-    hint: '障碍物挡路，牛要绕过去。可以利用排斥力把牛推过障碍。',
+    hint: '障碍柱也能当锚点：把牛连到牧场木桩（或障碍柱），拉到底就能把牛拉到目标一侧；被挡住了就换个锚点试试。',
     pastures:  [{ x: .24, y: .50, r: .13 }, { x: .76, y: .50, r: .13 }],
     obstacles: [{ x: .50, y: .26, r: .06 }, { x: .50, y: .74, r: .06 }],
     huts:      [],
     cows:      [{ x: .14, y: .26 }, { x: .14, y: .74 }, { x: .86, y: .26 }, { x: .86, y: .74 }],
     wolves:    [],
-    coins:     [{ x: .14, y: .40 }, { x: .14, y: .60 }, { x: .86, y: .40 }],
-    gems:      [{ x: .86, y: .60 }],
+    coins:     [{ x: .19, y: .38 }, { x: .19, y: .62 }, { x: .81, y: .38 }],
+    gems:      [{ x: .81, y: .62 }],
+    solution: [
+      { a: 'cow0', b: 'post0', r0: 'min', wait: 2.2 },
+      { a: 'cow1', b: 'post0', r0: 'min', wait: 2.2 },
+      { a: 'cow2', b: 'post1', r0: 'min', wait: 2.2 },
+      { a: 'cow3', b: 'post1', r0: 'min', wait: 2.2 },
+    ],
   },
   {
     name: '04 狼来了',
     goal: '在狼的追捕下让所有存活的牛都进入牧场',
-    hint: '牧场里才安全。有牛被吃后，剩下的牛全进牧场也能通关，只是星少。',
+    hint: '每个牧场的木桩都能把牛拉进来——动作要快，狼只追牧场外的牛。有牛被吃后，剩下的牛全进牧场也能通关，只是星少。',
     pastures:  [{ x: .26, y: .56, r: .14 }, { x: .74, y: .56, r: .14 }],
     obstacles: [],
     huts:      [],
     cows:      [{ x: .14, y: .32 }, { x: .14, y: .78 }, { x: .86, y: .32 }, { x: .86, y: .78 }],
     wolves:    [{ x: .50, y: .14 }],
-    coins:     [{ x: .14, y: .42 }, { x: .14, y: .66 }, { x: .86, y: .42 }],
-    gems:      [{ x: .86, y: .66 }],
+    coins:     [{ x: .19, y: .42 }, { x: .19, y: .69 }, { x: .81, y: .42 }],
+    gems:      [{ x: .81, y: .69 }],
+    solution: [
+      { a: 'cow0', b: 'post0', r0: 'min', wait: 2.4 },
+      { a: 'cow1', b: 'post0', r0: 'min', wait: 2.4 },
+      { a: 'cow2', b: 'post1', r0: 'min', wait: 2.4 },
+      { a: 'cow3', b: 'post1', r0: 'min', wait: 2.4 },
+    ],
   },
   {
     name: '05 牧场主',
     goal: '在狼群中保护牛群，让所有存活的牛都进入牧场',
-    hint: '让牛去碰小屋唤醒猎人。猎人只在小屋附近巡逻，狼跑远就不追了；每次回屋要歇一会儿。',
+    hint: '牧场木桩、小屋、中央障碍柱都能连接。想让猎人帮忙：让牛从上方靠近小屋把它唤醒，猎人在小屋周围领地内把狼赶回狼窝，狼会晕一会儿再出来。',
     pastures:  [{ x: .20, y: .68, r: .11 }, { x: .50, y: .82, r: .11 }, { x: .80, y: .68, r: .11 }],
     obstacles: [{ x: .50, y: .40, r: .06 }],
     huts:      [{ x: .50, y: .18, r: .045 }],
     cows:      [{ x: .10, y: .30 }, { x: .36, y: .22 }, { x: .64, y: .22 }, { x: .90, y: .30 }, { x: .20, y: .50 }, { x: .80, y: .50 }],
     wolves:    [{ x: .30, y: .12 }, { x: .70, y: .12 }],
-    coins:     [{ x: .28, y: .36 }, { x: .72, y: .36 }, { x: .43, y: .20 }],
-    gems:      [{ x: .57, y: .20 }],
+    coins:     [{ x: .39, y: .35 }, { x: .86, y: .43 }, { x: .80, y: .58 }],
+    gems:      [{ x: .20, y: .59 }],
+    solution: [
+      { a: 'cow1', b: 'post1', r0: 'min', wait: 2.4 },
+      { a: 'cow2', b: 'post1', r0: 'min', wait: 2.4 },
+      { a: 'cow5', b: 'post2', r0: 'min', wait: 2.4 },
+      { a: 'cow3', b: 'post2', r0: 'min', wait: 2.4 },
+      { a: 'cow4', b: 'post0', r0: 'min', wait: 2.4 },
+      { a: 'cow0', b: 'post0', r0: 'min', wait: 2.4 },
+    ],
   },
   {
     name: '06 三圈满员',
     goal: '每个牧场都要有牛，且所有存活牛都进牧场',
-    hint: '三个牧场一个都不能空着：分别把成对的牛拉到各自牧场的中点（选中连接点「一键吸引」即可）。',
+    hint: '三个牧场一个都不能空着：把牛分别连到各自牧场的木桩，拉到底即可；中间有障碍柱挡路时换个锚点。',
     requireCoverage: true,
     pastures:  [{ x: .20, y: .36, r: .12 }, { x: .80, y: .36, r: .12 }, { x: .50, y: .72, r: .12 }],
     obstacles: [{ x: .50, y: .36, r: .05 }, { x: .30, y: .62, r: .04 }, { x: .70, y: .62, r: .04 }],
     huts:      [],
     cows:      [{ x: .08, y: .36 }, { x: .32, y: .36 }, { x: .68, y: .36 }, { x: .92, y: .36 }, { x: .38, y: .72 }, { x: .62, y: .72 }],
     wolves:    [],
-    coins:     [{ x: .16, y: .36 }, { x: .46, y: .72 }, { x: .84, y: .36 }],
-    gems:      [{ x: .76, y: .36 }],
+    coins:     [{ x: .14, y: .36 }, { x: .74, y: .36 }, { x: .86, y: .36 }],
+    gems:      [{ x: .28, y: .36 }],
+    solution: [
+      { a: 'cow0', b: 'post0', r0: 'min', wait: 2.2 },
+      { a: 'cow1', b: 'post0', r0: 'min', wait: 2.2 },
+      { a: 'cow2', b: 'post1', r0: 'min', wait: 2.2 },
+      { a: 'cow3', b: 'post1', r0: 'min', wait: 2.2 },
+      { a: 'cow4', b: 'post2', r0: 'min', wait: 2.2 },
+      { a: 'cow5', b: 'post2', r0: 'min', wait: 2.2 },
+    ],
   },
   {
     name: '07 护住王牛',
     goal: '保护好戴皇冠的王牛，让所有存活的牛都进牧场',
-    hint: '王牛被吃掉会直接失败！先把王牛和左边同伴拉进牧场；狼追的是牧场外的牛。',
+    hint: '王牛被吃掉会直接失败！先点王牛再点左边牧场木桩，把它拉进牧场；狼追的是牧场外的牛，动作慢一步王牛就危险。',
     vip: true,
     pastures:  [{ x: .28, y: .58, r: .13 }, { x: .72, y: .58, r: .13 }],
     obstacles: [],
     huts:      [],
     cows:      [{ x: .12, y: .58 }, { x: .42, y: .58, vip: true }, { x: .58, y: .58 }, { x: .88, y: .58 }],
     wolves:    [{ x: .50, y: .22 }],
-    coins:     [{ x: .20, y: .58 }, { x: .34, y: .58 }, { x: .80, y: .58 }],
-    gems:      [{ x: .72, y: .58 }],
+    coins:     [{ x: .20, y: .58 }, { x: .38, y: .58 }, { x: .64, y: .58 }],
+    gems:      [{ x: .80, y: .58 }],
+    solution: [
+      { a: 'cow1', b: 'post0', r0: 'min', wait: 2.2 },
+      { a: 'cow0', b: 'post0', r0: 'min', wait: 2.2 },
+      { a: 'cow2', b: 'post1', r0: 'min', wait: 2.2 },
+      { a: 'cow3', b: 'post1', r0: 'min', wait: 2.2 },
+    ],
   },
   {
     name: '08 猎狼令',
     goal: '让猎人赶走 1 只狼，再让所有存活牛都进牧场',
-    hint: '把上方两头牛分别拉向自己的同伴：左边那对拉近时会路过小屋，追来的狼进入小屋领地就会被猎人盯上。',
+    hint: '先点左上的牛，再点左边牧场木桩：这条路线正好经过小屋，会把追来的狼带进小屋领地；猎人把狼赶回狼窝后，趁它晕着赶紧把其余牛拉进牧场。',
     minKills: 1,
     pastures:  [{ x: .30, y: .55, r: .13 }, { x: .70, y: .55, r: .13 }],
     obstacles: [],
     huts:      [{ x: .26, y: .42, r: .045 }],
     cows:      [{ x: .20, y: .25 }, { x: .40, y: .85 }, { x: .60, y: .25 }, { x: .80, y: .85 }],
     wolves:    [{ x: .14, y: .42 }],
-    coins:     [{ x: .225, y: .325 }, { x: .375, y: .775 }, { x: .625, y: .325 }],
-    gems:      [{ x: .70, y: .55 }],
+    coins:     [{ x: .235, y: .355 }, { x: .36, y: .73 }, { x: .64, y: .37 }],
+    gems:      [{ x: .76, y: .73 }],
+    solution: [
+      { a: 'cow0', b: 'post0', r0: 'min', wait: 3.2 },
+      { a: 'cow1', b: 'post0', r0: 'min', wait: 2.4 },
+      { a: 'cow2', b: 'post1', r0: 'min', wait: 2.4 },
+      { a: 'cow3', b: 'post1', r0: 'min', wait: 2.4 },
+    ],
   },
 ];
 
@@ -444,6 +536,7 @@ const state = {
   obstacles: [],
   huts: [],
   hunters: [],
+  anchors: [],         // 静态锚点（牧场木桩 / 障碍柱 / 小屋 / 狼窝）：无限质量，可与牛连接提供外力
   sel: null,
   activeBond: null,    // 当前选中、正在底部操作栏调节的连接
   sliderSnap: null,    // 拖动滑块前的连接快照（松手后写入撤销历史）
@@ -455,8 +548,9 @@ const state = {
   info: null,          // 长按查看的物体 id
   history: [],         // 连接操作历史（创建 / 删除 / 改 r0），用于「撤销」
   lastTap: null,
-  kills: 0,            // 本关猎人赶走的狼数
+  kills: 0,            // 本关猎人赶回狼窝的狼次数
   vipId: 0,            // 本关王牛 id（0 = 无）
+  dl: { sig: '', bestD: 0, t: 0, quietT: 0, shown: false },   // 缺少外力（死锁）检测状态
   failReason: '',
   cam: { z: 1, x: 0, y: 0 },  // 画布视角：缩放 / 平移（双指或滚轮）
   effects: [],         // 瞬时反馈特效（被吃 / 猎人击杀 / 拾取）
@@ -516,7 +610,11 @@ function reflow(oldW, oldH){
   for (const p of state.pastures){ p.x *= rx; p.y *= ry; p.r *= rs; }
   for (const o of state.obstacles){ o.x *= rx; o.y *= ry; o.r = Math.min(o.r * rs, m * 0.09); }
   for (const h of state.huts){ h.x *= rx; h.y *= ry; h.r *= rs; }
-  for (const e of state.entities){ e.x *= rx; e.y *= ry; e.r *= rs; e.vx *= rx; e.vy *= ry; }
+  for (const a of state.anchors){
+    a.x *= rx; a.y *= ry;
+    a.r = a.kind === 'rock' ? Math.min(a.r * rs, Math.min(W, H) * 0.09) : a.r * rs;
+  }
+  for (const e of state.entities){ e.x *= rx; e.y *= ry; e.r *= rs; e.vx *= rx; e.vy *= ry; if (e.homeX != null){ e.homeX *= rx; e.homeY *= ry; } }
   for (const h of state.hunters){ h.x *= rx; h.y *= ry; h.r *= rs; }
   for (const b of state.bonds){ b.r0 = clamp(b.r0 * rs, CFG.R0_MIN, CFG.R0_MAX); }
   for (const c of state.coins){ c.x *= rx; c.y *= ry; c.r *= rs; }
@@ -581,6 +679,8 @@ function loadLevel(i){
   state.obstacles = [];
   state.huts = [];
   state.hunters = [];
+  state.anchors = [];
+  state.dl = { sig: '', bestD: 0, t: 0, quietT: 0, shown: false };
   state.sel = null;
   state.activeBond = null;
   state.sliderSnap = null;
@@ -610,6 +710,7 @@ function loadLevel(i){
   bondSeq = 0;
   hideResult();
   resetBarUI();
+  hideDeadlock();
   updateCamBtn();
 
   state.pastures = L.pastures.map(p => ({
@@ -657,10 +758,34 @@ function loadLevel(i){
     state.entities.push({
       type: 'wolf', id: state.nextId++,
       x: w.x * W, y: w.y * H,
+      homeX: w.x * W, homeY: w.y * H,   // 狼窝（被猎人赶回后在这里晕一会儿）
       vx: 0, vy: 0,
       r: r * 0.92, m: 1.1, fx: 0, fy: 0, alive: true,
       targetId: 0,
+      stunned: false, stunT: 0,
     });
+  }
+
+  // 静态锚点：每个牧场中心的木桩、障碍柱、小屋、狼窝（狼窝来自狼的出生点）
+  let aid = -1;
+  const addAnchor = (o) => {
+    state.anchors.push(Object.assign({
+      id: aid--, type: 'anchor', static: true, alive: true,
+      fx: 0, fy: 0, vx: 0, vy: 0, m: Infinity,
+    }, o));
+  };
+  for (const p of state.pastures){
+    addAnchor({ kind: 'post', label: '木桩', x: p.x, y: p.y, r: clamp(BASE_R() * 0.92, 13, 20) });
+  }
+  for (const o of state.obstacles){
+    addAnchor({ kind: 'rock', label: '障碍柱', x: o.x, y: o.y, r: o.r });
+  }
+  for (const h of state.huts){
+    addAnchor({ kind: 'hut', label: '小屋', x: h.x, y: h.y, r: h.r, hutId: h.id });
+  }
+  for (const e of state.entities){
+    if (e.type !== 'wolf') continue;
+    addAnchor({ kind: 'den', label: '狼窝', x: e.homeX, y: e.homeY, r: clamp(BASE_R() * 1.18, 15, 26), wolfId: e.id });
   }
 
   document.getElementById('lv').textContent = L.name;
@@ -724,8 +849,9 @@ function setTip(html){
    工具
    ============================================================ */
 function getEntity(id){
-  return state.entities.find(e => e.id === id);
+  return state.entities.find(e => e.id === id) || state.anchors.find(a => a.id === id);
 }
+const isAnchor = (e) => !!(e && e.static);
 
 function isCowSafe(cow){
   for (const p of state.pastures){
@@ -851,13 +977,18 @@ function drawActiveBondOverlay(b){
     ctx.fill();
   }
 
-  // r₀ 数值标签（贴在中点垂直方向）
+  // r₀ 数值标签（贴在中点垂直方向；夹在可见区域内，避免贴边被裁掉）
   const label = `r₀ ${Math.round(b.r0)} · ${tag}`;
-  const lx = mx + px * 30 * k, ly = my + py * 30 * k;
   ctx.font = `700 ${Math.round(12 * k)}px ui-sans-serif,system-ui`;
+  const tw = ctx.measureText(label).width + 16;
+  const cam = state.cam;
+  const vx0 = (0 - cam.x) / cam.z + tw / 2 + 8, vx1 = (W - cam.x) / cam.z - tw / 2 - 8;
+  const vy0 = (0 - cam.y) / cam.z + 18, vy1 = (H - cam.y) / cam.z - 18;
+  let lx = mx + px * 30 * k, ly = my + py * 30 * k;
+  if (vx0 <= vx1) lx = clamp(lx, vx0, vx1);
+  if (vy0 <= vy1) ly = clamp(ly, vy0, vy1);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const tw = ctx.measureText(label).width + 16;
   ctx.fillStyle = 'rgba(8,14,26,.9)';
   roundRectPath(lx - tw / 2, ly - 11 * k, tw, 22 * k, 9 * k);
   ctx.fill();
@@ -880,7 +1011,29 @@ function resetBarUI(){
 }
 
 function bondLabel(e){
+  if (!e) return '？';
+  if (e.type === 'anchor') return e.label || '锚点';
   return e.type === 'cow' ? (e.vip ? '王牛' : '牛') : '狼';
+}
+
+/* 连接类型：
+   - anchor：牛 ↔ 静态锚点（木桩 / 障碍柱 / 小屋 / 狼窝）→ 外力，可移动牛群重心
+   - wolf  ：牛 ↔ 狼 → 外力（狼也会被拉动，是活的外力源）
+   - inner ：牛 ↔ 牛 → 内力，只改变牛群形状，不改变重心 */
+function bondKind(b){
+  const A = getEntity(b.a), B = getEntity(b.b);
+  const sa = isAnchor(A), sb = isAnchor(B);
+  if (sa || sb){
+    const anchor = sa ? A : B;
+    const mover = sa ? B : A;
+    return { kind: 'anchor', external: true, anchor, mover, anchorLabel: anchor ? (anchor.label || '锚点') : '锚点' };
+  }
+  const wolf = (A && A.type === 'wolf') ? A : ((B && B.type === 'wolf') ? B : null);
+  if (wolf){
+    const cow = wolf === A ? B : A;
+    return { kind: 'wolf', external: true, wolf, cow, anchorLabel: '狼' };
+  }
+  return { kind: 'inner', external: false };
 }
 
 /* 连接被选中 / 新建：自动暂停、弹出底部操作栏 */
@@ -894,6 +1047,7 @@ function openBar(b){
   state.sliderSnap = null;
   state.sliderOrig = b.r0;
   state.paused = true;
+  hideDeadlock();
   setStat('调力中', 'pause');
   const bar = document.getElementById('bar'); if (bar) bar.classList.add('show');
   const hud = document.getElementById('hud'); if (hud) hud.classList.add('bar-open');
@@ -901,19 +1055,28 @@ function openBar(b){
   if (head) head.textContent = bondLabel(A) + ' ↔ ' + bondLabel(B);
   syncBar();
   focusOnBond(b);
-  setTip('拖动底部滑块调力 · 调好点「继续」');
+  const k = bondKind(b);
+  setTip(k.external
+    ? `外力连接（${bondLabel(A)} ↔ ${bondLabel(B)}）：拖滑块把牛拉向或推离${k.anchorLabel}，可移动整群牛的重心`
+    : '内力连接（牛 ↔ 牛）：只改变牛群形状；要整体移动请连牧场木桩 / 障碍柱 / 小屋');
 }
 
-/* 滑块映射：-100 = 尽量拉近（r0 = 0.4×当前距离），0 = 当前距离（无作用力），+100 = 尽量推远（1.9×）
-   以当前距离为基准做相对映射：双向对称、没有固定像素端点限制，任何屏幕尺寸下都能吸到底 / 推到底 */
+/* 滑块映射：-100 = 拉到最近（r0 = R0_MIN，紧贴/靠近锚点），0 = 当前距离（无作用力），+100 = 推到最远（1.9× 当前距离）
+   相对当前距离的双向对称映射：左端永远能吸到底、右端永远能推到底，没有固定像素端点限制 */
 function sliderToR0(v, dist){
   const t = clamp(Number(v) || 0, -100, 100);
-  const ratio = t >= 0 ? 1 + (t / 100) * 0.9 : 1 + (t / 100) * 0.6;
-  return clamp(dist * ratio, CFG.R0_MIN, CFG.R0_MAX);
+  const lo = CFG.R0_MIN;
+  const d = Math.max(dist, lo);
+  if (t >= 0) return clamp(d * (1 + (t / 100) * 0.9), lo, CFG.R0_MAX);
+  const k = 1 + t / 100;                       // -100 → 0，0 → 1
+  return clamp(lo + (d - lo) * k, lo, CFG.R0_MAX);
 }
 function r0ToSlider(r0, dist){
-  const ratio = r0 / Math.max(dist, 1);
-  const t = ratio >= 1 ? ((ratio - 1) / 0.9) * 100 : ((ratio - 1) / 0.6) * 100;
+  const lo = CFG.R0_MIN;
+  const d = Math.max(dist, lo);
+  let t;
+  if (r0 >= d) t = ((r0 / d) - 1) / 0.9 * 100;
+  else t = -100 * (1 - (r0 - lo) / Math.max(d - lo, 1e-6));
   return Math.round(clamp(t, -100, 100));
 }
 
@@ -938,6 +1101,7 @@ function updateBarInfo(){
   if (!A || !B) return;
   const dist = Math.hypot(B.x - A.x, B.y - A.y);
   const diff = dist - b.r0;
+  const k = bondKind(b);
   const r0El = document.getElementById('barR0');
   if (r0El) r0El.textContent = String(Math.round(b.r0));
   const tag = document.getElementById('barTag');
@@ -946,10 +1110,28 @@ function updateBarInfo(){
     else if (diff < -4){ tag.textContent = '相互排斥'; tag.className = 'repel'; }
     else { tag.textContent = '平衡 · 无作用力'; tag.className = 'even'; }
   }
+  const kindEl = document.getElementById('barKind');
+  if (kindEl){
+    if (k.kind === 'anchor'){ kindEl.textContent = '外力 · 静态锚点'; kindEl.className = 'outer'; }
+    else if (k.kind === 'wolf'){ kindEl.textContent = '外力 · 狼'; kindEl.className = 'outer'; }
+    else { kindEl.textContent = '内力 · 只改形状'; kindEl.className = 'inner'; }
+  }
   const pv = document.getElementById('barPreview');
   if (pv){
-    pv.textContent = `当前距离 ${Math.round(dist)} · 平衡距离 ${Math.round(b.r0)} → ` +
-      (diff > 4 ? '两端被拉近' : diff < -4 ? '两端被推远' : '保持不动');
+    let act;
+    if (k.kind === 'anchor'){
+      const moverName = k.mover && k.mover.vip ? '王牛' : '牛';
+      act = diff > 4 ? `${moverName}被拉向${k.anchorLabel}` : diff < -4 ? `${moverName}被推离${k.anchorLabel}` : '保持不动';
+    } else {
+      act = diff > 4 ? '两端被拉近' : diff < -4 ? '两端被推远' : '保持不动';
+    }
+    pv.textContent = `当前距离 ${Math.round(dist)} · 平衡距离 ${Math.round(b.r0)} → ${act}`;
+  }
+  const hintEl = document.getElementById('barHint');
+  if (hintEl){
+    hintEl.textContent = k.external
+      ? '外力连接：能移动整群牛的重心 · 调好点「继续」'
+      : '内力只改牛群形状；想整体移动，请把牛连到牧场木桩 / 障碍柱 / 小屋 / 狼窝';
   }
 }
 
@@ -1012,14 +1194,20 @@ function barSetR0(val, msg){
 function barAttract(){
   const b = state.activeBond; if (!b) return;
   const A = getEntity(b.a), B = getEntity(b.b); if (!A || !B) return;
-  const d = Math.hypot(B.x - A.x, B.y - A.y);
-  barSetR0(d * 0.55, '一键吸引：平衡距离小于当前距离，两物体互相靠近');
+  const k = bondKind(b);
+  barSetR0(CFG.R0_MIN, k.kind === 'anchor'
+    ? `一键吸引：把${k.mover && k.mover.vip ? '王牛' : '牛'}拉到最靠近${k.anchorLabel}的位置`
+    : '一键吸引：平衡距离拉到最近，两端互相靠近');
 }
 function barRepel(){
   const b = state.activeBond; if (!b) return;
   const A = getEntity(b.a), B = getEntity(b.b); if (!A || !B) return;
   const d = Math.hypot(B.x - A.x, B.y - A.y);
-  barSetR0(d * 1.45, '一键排斥：平衡距离大于当前距离，两物体互相推开');
+  const k = bondKind(b);
+  const target = Math.min(CFG.R0_MAX, d * 1.9);
+  barSetR0(target, k.kind === 'anchor'
+    ? `一键排斥：把${k.mover && k.mover.vip ? '王牛' : '牛'}推离${k.anchorLabel}（平衡距离 ${Math.round(target)}）`
+    : `一键排斥：平衡距离推到最远（${Math.round(target)}），两端互相推开`);
 }
 function barReset(){
   const b = state.activeBond; if (!b) return;
@@ -1166,15 +1354,16 @@ function updateHunters(dt){
 
       let target = null, bestD = Infinity;
       for (const e of state.entities){
-        if (e.type !== 'wolf' || !e.alive) continue;
+        if (e.type !== 'wolf' || !e.alive || e.stunned) continue;
         const d = Math.hypot(e.x - h.x, e.y - h.y);
         if (d < bestD){ bestD = d; target = e; }
       }
 
       // 只追捕小屋领地内的狼：目标跑出范围就放弃回屋
+      let outOfLeash = false;
       if (target && hut){
         const dHome = Math.hypot(target.x - hut.x, target.y - hut.y);
-        if (dHome > leash) target = null;
+        if (dHome > leash){ target = null; outOfLeash = true; }
       }
       h.targetId = target ? target.id : 0;
 
@@ -1186,17 +1375,13 @@ function updateHunters(dt){
         h.vy = (dy / d) * sp;
 
         if (d < h.r + target.r){
-          target.alive = false;
           h.state = 'returning';
           h.targetId = 0;
-          dropEntity(target);
-          state.kills++;
-          updateGoalText();
-          addEffect('slash', target.x, target.y);
-          setTip('猎人赶走了一只狼！' + (LEVELS[state.level].minKills ? `（${state.kills}/${LEVELS[state.level].minKills}）` : ''));
+          driveOffWolf(target);
         }
       } else {
         h.state = 'returning';
+        if (outOfLeash) setTip('狼跑出了小屋领地，猎人不追了，转身回屋');
       }
     } else if (h.state === 'returning'){
       const hut = state.huts.find(hu => hu.id === h.hutId);
@@ -1238,6 +1423,76 @@ function updateHunters(dt){
   state.hunters = state.hunters.filter(h => h.alive);
 }
 
+/* 是否有“还醒着”的狼（晕在狼窝里的不算），用于小屋领地 / 提示 / 死锁判断 */
+function wolvesActive(){
+  return state.entities.some(e => e.type === 'wolf' && e.alive && !e.stunned);
+}
+
+/* 狼窝锚点：某只狼的家 */
+function denOf(wolf){
+  return state.anchors.find(a => a.kind === 'den' && a.wolfId === wolf.id) || null;
+}
+
+/* 猎人把狼赶回狼窝：不杀死，只让它晕一会儿再出来——保证场上始终有可交互的狼（外力源），
+   也避免“猎人清光狼 → 牛群上半区 + 牧场下半区”变成物理死局 */
+function driveOffWolf(wolf){
+  if (!wolf || !wolf.alive) return;
+  const ex = wolf.x, ey = wolf.y;
+  wolf.stunned = true;
+  wolf.stunT = CFG.WOLF_STUN;
+  wolf.targetId = 0;
+  wolf.vx = 0; wolf.vy = 0;
+
+  // 与它相连的连接一并断开，避免把牛瞬间拽回狼窝
+  state.bonds = state.bonds.filter(b => b.a !== wolf.id && b.b !== wolf.id);
+  if (state.sel === wolf) state.sel = null;
+  if (state.activeBond && !state.bonds.includes(state.activeBond)) closeBar(true);
+
+  const den = denOf(wolf);
+  if (den){ wolf.x = den.x; wolf.y = den.y; }
+
+  state.kills++;
+  updateGoalText();
+  addEffect('slash', ex, ey);
+  const L = LEVELS[state.level];
+  setTip('猎人把狼赶回狼窝！它晕一会儿还会再出来'
+    + (L.minKills ? `（已赶走 ${state.kills}/${L.minKills}）` : ''));
+}
+
+/* 晕眩计时：到点后在狼窝醒来，重新追牛 */
+function updateWolvesStun(dt){
+  for (const e of state.entities){
+    if (e.type !== 'wolf' || !e.alive || !e.stunned) continue;
+    e.vx = 0; e.vy = 0;
+    e.stunT -= dt;
+    if (e.stunT <= 0){
+      e.stunned = false;
+      e.stunT = 0;
+      setTip('狼缓过神来，又要开始追牛了！');
+    }
+  }
+}
+
+/* 「刷新狼群」：所有狼回到狼窝、解除晕眩、重新开始追牛（不清空关卡进度） */
+function refreshWolves(){
+  for (const e of state.entities){
+    if (e.type !== 'wolf') continue;
+    const den = denOf(e);
+    e.alive = true;
+    e.stunned = false; e.stunT = 0;
+    e.targetId = 0; e.vx = 0; e.vy = 0;
+    if (den){ e.x = den.x; e.y = den.y; }
+  }
+  state.bonds = state.bonds.filter(b => {
+    const A = getEntity(b.a), B = getEntity(b.b);
+    return !(A && A.type === 'wolf') && !(B && B.type === 'wolf');
+  });
+  if (state.activeBond && !state.bonds.includes(state.activeBond)) closeBar(true);
+  resetDeadlockTracker();
+  hideDeadlock();
+  setTip('狼群已刷新：都回到狼窝，重新开始追牛');
+}
+
 function checkHutTrigger(dt){
   for (const hut of state.huts){
     // 猎人回屋后的冷却：期间牛再碰小屋也不会出猎
@@ -1246,7 +1501,7 @@ function checkHutTrigger(dt){
       continue;
     }
     if (hut.hunterActive) continue;
-    const hasWolf = state.entities.some(e => e.type === 'wolf' && e.alive);
+    const hasWolf = wolvesActive();
     if (!hasWolf) continue;
 
     for (const e of state.entities){
@@ -1283,8 +1538,10 @@ function step(dt){
     let f = CFG.K_SPRING * (r - b.r0);
     f = clamp(f, -CFG.F_MAX, CFG.F_MAX);
 
-    A.fx += f * ux;  A.fy += f * uy;
-    B.fx -= f * ux;  B.fy -= f * uy;
+    // 静态锚点按无限质量处理：只对另一端（牛 / 狼）施力。
+    // 牛↔牛 是内力（成对等大反向，不改变牛群质心）；牛↔锚点 是外力（可以移动整群牛的重心）。
+    if (!A.static){ A.fx += f * ux;  A.fy += f * uy; }
+    if (!B.static){ B.fx -= f * ux;  B.fy -= f * uy; }
   }
 
   for (let i = 0; i < es.length; i++){
@@ -1315,6 +1572,7 @@ function step(dt){
     e.y += e.vy * dt;
   }
 
+  updateWolvesStun(dt);
   updateWolfAI(dt);
   updateHunters(dt);
   checkHutTrigger(dt);
@@ -1348,12 +1606,14 @@ function step(dt){
   checkWolfCatch();
   checkPickups();
   checkEnd(dt);
+  checkDeadlock(dt);
 }
 
 function updateWolfAI(dt){
   const sp = CFG.WOLF_SPEED * worldScale();
   for (const e of state.entities){
     if (e.type !== 'wolf' || !e.alive) continue;
+    if (e.stunned){ e.targetId = 0; e.vx = 0; e.vy = 0; continue; }
 
     let target = null, bestD = Infinity;
     for (const cow of state.entities){
@@ -1383,6 +1643,7 @@ function updateWolfAI(dt){
 function checkWolfCatch(){
   for (const wolf of state.entities){
     if (wolf.type !== 'wolf' || !wolf.alive) continue;
+    if (wolf.stunned) continue;   // 被赶回狼窝晕着，不咬牛
 
     for (const cow of state.entities){
       if (cow.type !== 'cow' || !cow.alive) continue;
@@ -1455,6 +1716,7 @@ function failLevel(reason){
   state.activeBond = null;
   state.sel = null; state.press = null; state.info = null;
   resetBarUI();
+  hideDeadlock();
   updateUndoBtn();
   setStat('失败 ✗', 'fail');
   setTip(reason + '，可以马上重试本关');
@@ -1579,6 +1841,7 @@ function checkEnd(dt){
       state.activeBond = null;
       state.sel = null; state.press = null; state.info = null;
       resetBarUI();
+      hideDeadlock();
       const stars = calcStars();
       state.stars = stars;
 
@@ -1603,6 +1866,78 @@ function checkEnd(dt){
       state.hint = '';
     }
   }
+}
+
+/* ============================================================
+   缺少外力（死锁）检测
+   ------------------------------------------------------------
+   牛↔牛的弹簧是内力：只改变牛群形状，不改变质心；只有牛↔锚点 / 牛↔狼才是外力。
+   当存在存活牛、尚有牛在牧场外、没有任何外力连接、也没有醒着的狼，
+   且牛群质心在一段时间内不再靠近任何牧场、牛群也基本静止时，
+   判定为“缺少外力”死锁：明确提示 + 一键刷新狼群 / 重试本关。
+   ============================================================ */
+function resetDeadlockTracker(){
+  state.dl = { sig: '', bestD: 0, t: 0, quietT: 0, shown: false };
+}
+function hideDeadlock(){
+  const el = document.getElementById('deadlock');
+  if (el) el.classList.remove('show');
+  if (state.dl) state.dl.shown = false;
+}
+function showDeadlock(){
+  const el = document.getElementById('deadlock');
+  if (!el) return;
+  const hasWolf = state.entities.some(e => e.type === 'wolf');
+  const bw = document.getElementById('dlWolf');
+  if (bw) bw.classList.toggle('hide', !hasWolf);
+  el.classList.add('show');
+  if (state.dl) state.dl.shown = true;
+}
+/* 当前是否有“外力连接”：牛↔静态锚点 或 牛↔狼 */
+function hasExternalBond(){
+  for (const b of state.bonds){
+    if (!bondAlive(b)) continue;
+    const A = getEntity(b.a), B = getEntity(b.b);
+    if (isAnchor(A) || isAnchor(B)) return true;
+    if ((A && A.type === 'wolf') || (B && B.type === 'wolf')) return true;
+  }
+  return false;
+}
+function checkDeadlock(dt){
+  if (state.done || state.failed){ hideDeadlock(); return; }
+  const cows = state.entities.filter(e => e.type === 'cow' && e.alive);
+  if (!cows.length){ hideDeadlock(); return; }
+  let anyUnsafe = false;
+  for (const c of cows){ if (!isCowSafe(c)){ anyUnsafe = true; break; } }
+  if (!anyUnsafe){ resetDeadlockTracker(); hideDeadlock(); return; }
+  // 玩家还没开始搭连接：只是还没动手，不算死锁
+  if (!state.bonds.length){ resetDeadlockTracker(); hideDeadlock(); return; }
+  // 已经有外力连接 / 还有醒着的狼：不是“缺少外力”
+  if (hasExternalBond() || wolvesActive()){ resetDeadlockTracker(); hideDeadlock(); return; }
+
+  let cx = 0, cy = 0;
+  for (const c of cows){ cx += c.x; cy += c.y; }
+  cx /= cows.length; cy /= cows.length;
+  let dNear = Infinity;
+  for (const p of state.pastures){
+    dNear = Math.min(dNear, Math.hypot(cx - p.x, cy - p.y) - p.r);
+  }
+
+  const sig = state.bonds.map(b => (b.uid || 0) + ':' + Math.round(b.r0)).join(',');
+  const tr = state.dl;
+  if (tr.sig !== sig){
+    tr.sig = sig; tr.bestD = dNear; tr.t = 0; tr.quietT = 0;
+  } else {
+    if (dNear < tr.bestD - 3){ tr.bestD = dNear; tr.t = 0; }
+    else tr.t += dt;
+    let sp = 0;
+    for (const c of cows) sp += Math.hypot(c.vx, c.vy);
+    sp /= cows.length;
+    if (sp < 26 * worldScale()) tr.quietT += dt; else tr.quietT = 0;
+  }
+
+  const stuck = (tr.t > CFG.DEADLOCK_T && tr.quietT > CFG.DEADLOCK_QUIET) || tr.t > 6.0;
+  if (stuck) showDeadlock(); else hideDeadlock();
 }
 
 /* ============================================================
@@ -1665,8 +2000,12 @@ function drawCow(x, y, r, inSafe){
   ctx.restore();
 }
 
-function drawWolf(x, y, r){
+function drawWolf(x, y, r, stunned){
   ctx.save();
+  if (stunned){
+    ctx.globalAlpha = 0.55;
+    ctx.translate(x, y); ctx.rotate(0.28); ctx.translate(-x, -y);
+  }
   const grad = ctx.createRadialGradient(x - r*.3, y - r*.3, r*.1, x, y, r);
   grad.addColorStop(0, '#94a3b8');
   grad.addColorStop(1, '#475569');
@@ -1715,6 +2054,17 @@ function drawWolf(x, y, r){
   ctx.lineTo(x + r*.16, y + r*.42);
   ctx.closePath();
   ctx.fill();
+
+  if (stunned){
+    ctx.rotate(-0.28);   // 把字摆正
+    ctx.font = '800 ' + Math.round(r * 0.9) + 'px ui-sans-serif,system-ui';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(4,7,14,.8)';
+    ctx.strokeText('z z', x + r * 0.6, y - r * 1.2);
+    ctx.fillStyle = 'rgba(226,232,240,.95)';
+    ctx.fillText('z z', x + r * 0.6, y - r * 1.2);
+  }
   ctx.restore();
 }
 
@@ -2057,6 +2407,26 @@ function drawForceArrows(A, B, r, b, active){
     ctx.restore();
   };
   const dir = diff >= 0 ? 1 : -1;
+  if (A.static || B.static){
+    // 牛 ↔ 静态锚点：只在可动端画一个箭头（吸引 → 指向锚点；排斥 → 背离锚点）
+    const mover = A.static ? B : A;
+    const anchor = A.static ? A : B;
+    const ang = Math.atan2(anchor.y - mover.y, anchor.x - mover.x) + (diff >= 0 ? 0 : Math.PI);
+    const px = mover.x + Math.cos(ang) * (mover.r + 10);
+    const py = mover.y + Math.sin(ang) * (mover.r + 10);
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(ang);
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(size + 2, 0);
+    ctx.lineTo(-size * .7 + 2, size * .72);
+    ctx.lineTo(-size * .7 + 2, -size * .72);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
   // 两个箭头分别靠近两端：吸引时互相指向，排斥时向外
   const ax = A.x + ux * len * 0.30, ay = A.y + uy * len * 0.30;
   const bx = B.x - ux * len * 0.30, by = B.y - uy * len * 0.30;
@@ -2114,8 +2484,9 @@ function drawHutInfo(hut, t){
   const leash = Math.min(W, H) * CFG.HUNTER_LEASH;
   const pulse = .5 + .5 * Math.sin(t * 4);
 
-  // 领地范围圈（仅当还有活狼时显示）
-  const hasWolf = state.entities.some(e => e.type === 'wolf' && e.alive);
+  // 领地范围圈（仅当还有醒着的狼时显示；狼都晕在狼窝时领地圈隐藏）
+  const hasWolf = wolvesActive();
+  const anyWolfAlive = state.entities.some(e => e.type === 'wolf' && e.alive);
   if (hasWolf){
     ctx.save();
     ctx.beginPath();
@@ -2163,6 +2534,8 @@ function drawHutInfo(hut, t){
     scol = 'rgba(148,163,184,.85)';
   } else if (hasWolf){
     status = cowNear ? '待命 · 靠近可唤醒' : '待命';
+  } else if (anyWolfAlive){
+    status = '狼群暂退 · 可作锚点';
   }
   ctx.save();
   const label = `猎人小屋 · ${status}`;
@@ -2193,12 +2566,26 @@ function drawInfoCard(){
     if (e.vip) lines.push('提示：被狼吃掉会直接失败');
     lines.push(`连接：${nBonds} 条`);
   } else if (e.type === 'wolf'){
-    title = '狼';
+    title = '狼（活的外力源）';
     const hunted = state.hunters.some(h => h.alive && h.state === 'chasing' && h.targetId === e.id);
     const hut = state.huts[0];
     const inLeash = hut && Math.hypot(e.x - hut.x, e.y - hut.y) <= Math.min(W, H) * CFG.HUNTER_LEASH;
-    lines.push(hunted ? '状态：正被猎人追' : (inLeash ? '状态：在小屋领地内' : '状态：在小屋领地外 · 猎人不追'));
+    if (e.stunned){
+      lines.push(`状态：被赶回狼窝 · 晕眩 ${Math.max(0, e.stunT).toFixed(1)}s 后重新追牛`);
+    } else {
+      lines.push(hunted ? '状态：正被猎人追' : (inLeash ? '状态：在小屋领地内' : '状态：在小屋领地外 · 猎人不追'));
+      lines.push('提示：狼离小屋太远，猎人不会出领地追它');
+    }
+    lines.push('把牛连到狼，可以借狼当外力拉/推；但狼会咬牧场外的牛');
     lines.push(`连接：${nBonds} 条`);
+  } else if (e.type === 'anchor'){
+    title = `${e.label}（静态锚点）`;
+    lines.push('静止不动 · 可被牛或狼连接（无限质量）');
+    if (e.kind === 'post') lines.push('把牛连到木桩再拉近，就能把牛拉进牧场、移动牛群重心');
+    else if (e.kind === 'rock') lines.push('既能挡路，也能当锚点：把牛拉过来或推出去绕行');
+    else if (e.kind === 'hut') lines.push('可作固定支点；牛靠近还会唤醒猎人');
+    else if (e.kind === 'den') lines.push('狼的家：被猎人赶回的狼在这里晕一会儿再出来');
+    lines.push(`当前连接：${nBonds} 条`);
   }
   void L;
   if (!title) return;
@@ -2245,6 +2632,194 @@ function roundRectPath(x, y, w, h, r){
   ctx.lineTo(x, y + r);
   ctx.arcTo(x, y, x + r, y, r);
   ctx.closePath();
+}
+
+/* ---------- 静态锚点的绘制：牧场木桩 / 狼窝 / 「锚」徽标 / 牛群重心罗盘 ---------- */
+function drawPost(a, t){
+  const { x, y, r } = a;
+  const k = uiScale();
+  ctx.save();
+  // 地面底座
+  ctx.beginPath();
+  ctx.ellipse(x, y + r * 0.72, r * 0.95, r * 0.38, 0, 0, TAU);
+  ctx.fillStyle = 'rgba(120,80,30,.28)';
+  ctx.fill();
+  // 木桩立柱
+  ctx.beginPath();
+  ctx.moveTo(x, y + r * 0.72);
+  ctx.lineTo(x, y - r * 0.72);
+  ctx.strokeStyle = '#92400e';
+  ctx.lineWidth = 4.2 * k;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(253,230,138,.55)';
+  ctx.lineWidth = 1.3 * k;
+  ctx.beginPath();
+  ctx.moveTo(x - 1, y + r * 0.5);
+  ctx.lineTo(x - 1, y - r * 0.5);
+  ctx.stroke();
+  // 桩顶金环（可连接标记）
+  const pulse = .5 + .5 * Math.sin(t * 3);
+  ctx.beginPath();
+  ctx.arc(x, y - r * 0.78, r * 0.38, 0, TAU);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fill();
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(x, y - r * 0.78, r * 0.62 + pulse * 2, 0, TAU);
+  ctx.strokeStyle = `rgba(253,224,71,${(0.22 + pulse * 0.26).toFixed(3)})`;
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.font = '600 9px ui-sans-serif,system-ui';
+  ctx.textAlign = 'center';
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = 'rgba(4,7,14,.75)';
+  ctx.strokeText('木桩', x, y + r * 1.55);
+  ctx.fillStyle = 'rgba(253,224,71,.82)';
+  ctx.fillText('木桩', x, y + r * 1.55);
+  ctx.restore();
+}
+
+function drawDen(a, t){
+  const { x, y, r } = a;
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(x, y + r * 0.12, r * 1.05, r * 0.76, 0, 0, TAU);
+  const g = ctx.createRadialGradient(x, y + r * 0.1, r * 0.1, x, y + r * 0.12, r * 1.05);
+  g.addColorStop(0, 'rgba(8,6,4,.95)');
+  g.addColorStop(0.7, 'rgba(46,32,20,.95)');
+  g.addColorStop(1, 'rgba(86,58,34,.95)');
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(180,130,80,.55)';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  // 洞口
+  ctx.beginPath();
+  ctx.ellipse(x, y + r * 0.36, r * 0.5, r * 0.36, 0, 0, TAU);
+  ctx.fillStyle = 'rgba(0,0,0,.6)';
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  ctx.font = '600 9px ui-sans-serif,system-ui';
+  ctx.textAlign = 'center';
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = 'rgba(4,7,14,.75)';
+  ctx.strokeText('狼窝', x, y + r * 1.28);
+  ctx.fillStyle = 'rgba(214,170,120,.82)';
+  ctx.fillText('狼窝', x, y + r * 1.28);
+  ctx.restore();
+}
+
+/* 所有静态锚点右上角的「锚」小徽标：一眼看出它可被牛连接 */
+function drawAnchorBadge(a){
+  const k = uiScale();
+  const bx = a.x + a.r * 0.72 + 2, by = a.y - a.r * 0.72 - 2;
+  const s = 15 * k;
+  ctx.save();
+  ctx.fillStyle = 'rgba(42,28,8,.95)';
+  ctx.strokeStyle = 'rgba(251,191,36,.85)';
+  ctx.lineWidth = 1.2;
+  roundRectPath(bx - s / 2, by - s / 2, s, s, s * 0.34);
+  ctx.fill();
+  ctx.stroke();
+  ctx.font = `700 ${Math.round(9.5 * k)}px ui-sans-serif,system-ui`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fde68a';
+  ctx.fillText('锚', bx, by + 0.5);
+  ctx.restore();
+}
+
+/* 牛群重心 + 指向最近牧场的箭头：
+   让玩家直观理解“牛↔牛只是内力，只改变形状；连到锚点/狼才有外力，才能移动整个重心” */
+function drawCompass(t){
+  const cows = state.entities.filter(e => e.type === 'cow' && e.alive);
+  if (!cows.length) return;
+  let cx = 0, cy = 0;
+  for (const c of cows){ cx += c.x; cy += c.y; }
+  cx /= cows.length; cy /= cows.length;
+  let best = null, bd = Infinity;
+  for (const p of state.pastures){
+    const d = Math.hypot(cx - p.x, cy - p.y);
+    if (d < bd){ bd = d; best = p; }
+  }
+  if (!best) return;
+  const k = uiScale();
+  const col = 'rgba(251,191,36,';
+  const external = hasExternalBond();
+
+  // 到最近牧场的虚线 + 箭头
+  const dx = best.x - cx, dy = best.y - cy;
+  const dl = Math.hypot(dx, dy);
+  if (dl > 18){
+    const ux = dx / dl, uy = dy / dl;
+    const startD = 14 * k, endD = Math.max(startD + 6, dl - 10);
+    ctx.save();
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(cx + ux * startD, cy + uy * startD);
+    ctx.lineTo(cx + ux * endD, cy + uy * endD);
+    ctx.strokeStyle = col + '.42)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.translate(cx + ux * endD, cy + uy * endD);
+    ctx.rotate(Math.atan2(uy, ux));
+    ctx.fillStyle = col + '.7)';
+    ctx.beginPath();
+    ctx.moveTo(7, 0); ctx.lineTo(-4, 4.5); ctx.lineTo(-4, -4.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 重心标记：圆环 + 十字刻度 + 实心点
+  ctx.save();
+  const pulse = .5 + .5 * Math.sin(t * 3);
+  ctx.beginPath();
+  ctx.arc(cx, cy, 10 * k + pulse * 1.5, 0, TAU);
+  ctx.strokeStyle = col + '.74)';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, 3.2, 0, TAU);
+  ctx.fillStyle = col + '.95)';
+  ctx.fill();
+  for (let i = 0; i < 4; i++){
+    const an = i * Math.PI / 2;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(an) * 7 * k, cy + Math.sin(an) * 7 * k);
+    ctx.lineTo(cx + Math.cos(an) * 13.5 * k, cy + Math.sin(an) * 13.5 * k);
+    ctx.strokeStyle = col + '.62)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // 标签
+  const lx = clamp(cx, 46, W - 46);
+  const ly = clamp(cy - 24 * k, 64, H - 70);
+  ctx.font = `700 ${Math.round(10 * k)}px ui-sans-serif,system-ui`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = 'rgba(4,7,14,.82)';
+  ctx.strokeText('牛群重心', lx, ly);
+  ctx.fillStyle = col + '.9)';
+  ctx.fillText('牛群重心', lx, ly);
+  if (!external && !state.activeBond){
+    ctx.font = `600 ${Math.round(9 * k)}px ui-sans-serif,system-ui`;
+    ctx.strokeText('连锚点才能整体移动', lx, ly - 12 * k);
+    ctx.fillStyle = col + '.68)';
+    ctx.fillText('连锚点才能整体移动', lx, ly - 12 * k);
+  }
+  ctx.restore();
 }
 
 function render(){
@@ -2300,6 +2875,12 @@ function render(){
 
   for (const o of state.obstacles) drawObstacle(o.x, o.y, o.r);
 
+  // 静态锚点：牧场木桩 / 狼窝（地面层，金币与牛之下）
+  for (const a of state.anchors){
+    if (a.kind === 'post') drawPost(a, t);
+    else if (a.kind === 'den') drawDen(a, t);
+  }
+
   // 金币与钻石（画在牛与连线之下，被牛踩到时自然被盖住）
   for (const c of state.coins){
     if (!c.taken) drawPickup(c);
@@ -2315,7 +2896,7 @@ function render(){
     const active = b === activeB;
 
     if (active){
-      // 选中高亮光晕 + 平衡距离范围/两端刻度/r₀ 标签（不可拖拽）
+      // 选中高亮光晕（平衡距离范围 / 刻度 / r₀ 标签在物体与特效之后画在最上层，避免被牛遮住）
       ctx.beginPath();
       ctx.moveTo(A.x, A.y);
       ctx.lineTo(B.x, B.y);
@@ -2324,7 +2905,6 @@ function render(){
       ctx.lineCap = 'round';
       ctx.stroke();
       ctx.lineCap = 'butt';
-      drawActiveBondOverlay(b);
     }
 
     const tn = bondTension(r, b.r0, active);
@@ -2356,7 +2936,7 @@ function render(){
 
   for (const e of state.entities){
     if (!e.alive) continue;
-    if (e.type === 'wolf') drawWolf(e.x, e.y, e.r);
+    if (e.type === 'wolf') drawWolf(e.x, e.y, e.r, e.stunned);
   }
   for (const h of state.hunters){
     drawHunter(h.x, h.y, h.r);
@@ -2373,6 +2953,15 @@ function render(){
 
   // 瞬时特效（被吃 / 击杀 / 拾取）
   drawEffects();
+
+  // 选中连接的平衡距离范围 / 两端刻度 / r₀ 标签：画在牛与特效之上，保证不被遮挡
+  if (activeB && bondAlive(activeB)) drawActiveBondOverlay(activeB);
+
+  // 静态锚点的「锚」徽标：提示它们都能被牛连接
+  for (const a of state.anchors) drawAnchorBadge(a);
+
+  // 牛群重心 + 最近牧场方向
+  drawCompass(t);
 
   // 选中高亮 + “已选”标记
   if (state.sel && state.sel.alive){
@@ -2408,14 +2997,28 @@ function render(){
 /* ============================================================
    交互
    ============================================================ */
+/* 点选物体或静态锚点：按“离点击处相对自身半径的距离”取最近；
+   牛稍微优先（-8），锚点（木桩 / 障碍柱 / 小屋 / 狼窝）同样可被点选并建立连接。
+   狼窝与狼重叠：醒着的狼优先选狼（活的外力源），晕在狼窝的狼优先选狼窝锚点 */
 function pickEntity(x, y){
-  let best = null, bd = Infinity;
+  let best = null, bestScore = Infinity;
   for (const e of state.entities){
     if (!e.alive) continue;
     const d = Math.hypot(e.x - x, e.y - y);
-    if (d < e.r + CFG.PICK_PAD && d < bd){
-      bd = d; best = e;
+    if (d >= e.r + CFG.PICK_PAD) continue;
+    let score = d - e.r - (e.type === 'cow' ? 8 : 4);
+    if (e.type === 'wolf' && e.stunned) score += 10;
+    if (score < bestScore){ bestScore = score; best = e; }
+  }
+  for (const a of state.anchors){
+    if (a.kind === 'den'){
+      const w = a.wolfId ? getEntity(a.wolfId) : null;
+      if (w && w.alive && !w.stunned) continue;   // 狼醒着待在窝里：点它选狼
     }
+    const d = Math.hypot(a.x - x, a.y - y);
+    if (d >= a.r + CFG.PICK_PAD * 0.9) continue;
+    const score = d - a.r;
+    if (score < bestScore){ bestScore = score; best = a; }
   }
   return best;
 }
@@ -2446,6 +3049,7 @@ function startPinch(){
   const anchor = toWorld(mid.x, mid.y);
   state.press = null; state.info = null;
   state.paused = true;
+  hideDeadlock();
   if (!state.activeBond) setStat('暂停中', 'pause');
   pinch = { anchor, d0: d, z0: state.cam.z };
 }
@@ -2471,6 +3075,7 @@ function pointerDown(e){
 
   state.info = null;
   state.paused = true;
+  hideDeadlock();
   if (!state.activeBond) setStat('暂停中', 'pause');
 
   const w = toWorld(sc.x, sc.y);
@@ -2484,10 +3089,16 @@ function pointerDown(e){
     if (state.sel === null){
       state.sel = ent;
       state.press = { entity: ent, pointerId: e.pointerId, x, y, moved: false, long: false, t0: performance.now() };
-      setTip('已选中，再点一个物体连接（长按可查看状态）');
+      setTip(isAnchor(ent)
+        ? `已选中${ent.label}（静态锚点），再点一头牛建立连接（长按可查看）`
+        : '已选中，再点一个物体连接（长按可查看状态）');
     } else if (state.sel === ent){
       state.sel = null;
-      setTip('点击两个物体建立连接，点连线可调力');
+      setTip('点击牛和牧场木桩建立连接，点连线可调力');
+    } else if (isAnchor(state.sel) && isAnchor(ent)){
+      // 两个静态锚点都固定不动，连起来没有意义
+      state.sel = ent;
+      setTip('两个锚点都是固定不动的，连在一起不会动；请点一头牛，把牛连到锚点');
     } else {
       const ia = state.sel.id;
       const ib = ent.id;
@@ -2507,7 +3118,10 @@ function pointerDown(e){
         state.bonds.push(nb);
         state.sel = null;
         openBar(nb);
-        setTip('连接已建立（暂无作用力）· 在底部调力栏拖动滑块，或点预设');
+        const k = bondKind(nb);
+        setTip(k.external
+          ? `连接已建立（暂无作用力）：把滑块往左拖，牛会被拉向${k.anchorLabel}`
+          : '连接已建立（暂无作用力）· 底部滑块往左拖 = 拉近，往右拖 = 推开');
       } else {
         state.sel = null;
         openBar(exists);   // 已有连接：选中它直接调力
@@ -2528,7 +3142,7 @@ function pointerDown(e){
   // 3) 点空白 → 收起操作栏并取消选中（松手后恢复演化）
   if (state.activeBond) closeBar(false);
   state.sel = null;
-  setTip('点击两个物体建立连接，点连线可调力');
+  setTip('点一头牛，再点牧场木桩 / 障碍柱 / 小屋 / 狼窝建立连接；点连线可调力');
 }
 
 function pointerMove(e){
@@ -2637,6 +3251,10 @@ barDelEl.addEventListener('pointermove', barDelMove);
 barDelEl.addEventListener('pointerup', barDelUp);
 barDelEl.addEventListener('pointercancel', barDelUp);
 barDelEl.addEventListener('pointerleave', (e) => { if (state.barDelPress) cancelBarDel(); });
+
+// 缺少外力提示条：刷新狼群 / 重试本关
+document.getElementById('dlWolf').addEventListener('click', refreshWolves);
+document.getElementById('dlRetry').addEventListener('click', () => loadLevel(state.level));
 
 // 结算弹窗按钮：失败 / 通关都能一键重试或进入下一关
 document.getElementById('resRetry').addEventListener('click', () => {
