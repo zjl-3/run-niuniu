@@ -281,7 +281,7 @@
 </div>
 
 <div id="deadlock">
-  <div id="dlText">缺少外力：内力只会改变牛群形状。把牛连到 <b>牧场木桩 / 障碍柱 / 小屋 / 狼窝</b> 才能整体移动牛群。</div>
+  <div id="dlText">缺少外力：牛↔牛只能改变牛群形状，把牛连到场地上的锚点（障碍柱 / 小屋 / 狼窝）才能整体移动牛群。</div>
   <div id="dlBtns">
     <button id="dlWolf">刷新狼群</button>
     <button id="dlRetry">重试本关</button>
@@ -355,11 +355,12 @@ const CFG = {
    ============================================================ */
 const LEVELS = [
   {
-    // 每个牧场中心自动有一根可连接的「木桩」锚点；障碍柱、小屋、狼窝同样可连接（静态锚点，无限质量）
+    // 牧场内不设任何锚点：外力锚点只来自场地上的物体——障碍柱 / 猎人小屋 / 狼窝（关卡可选 posts 固定桩）
+    // 通关主路径：把两头牛连起来拉近，它们会在连线中点（= 牧场中心）汇合；障碍柱 / 小屋 / 狼窝可作锚点提供外力
     // solution：参考通关操作序列（离线验证脚本 verify_levels.js 会逐步回放，确保每关一定有解）
     name: '01 入圈',
     goal: '让所有牛都进入牧场',
-    hint: '先点一头牛，再点牧场中央的「木桩」建立连接；底部弹出调力栏后把滑块拖到最左（或点「一键吸引」），牛就会被拉进牧场。牛碰到金币或钻石即可拾取。',
+    hint: '点一头牛，再点另一头牛建立连接；底部弹出调力栏后把滑块拖到最左（或点「一键吸引」），两头牛会互相靠近、在牧场中央汇合。牛碰到金币或钻石即可拾取。',
     pastures:  [{ x: .50, y: .52, r: .16 }],
     obstacles: [],
     huts:      [],
@@ -368,141 +369,124 @@ const LEVELS = [
     coins:     [{ x: .28, y: .52 }, { x: .38, y: .52 }, { x: .62, y: .52 }],
     gems:      [{ x: .72, y: .52 }],
     solution: [
-      { a: 'cow0', b: 'post0', r0: 'min', wait: 2.4 },
-      { a: 'cow1', b: 'post0', r0: 'min', wait: 2.4 },
+      { a: 'cow0', b: 'cow1', r0: 'min', wait: 2.6 },
     ],
   },
   {
     name: '02 双圈',
     goal: '让所有牛都进入牧场（每个牧场都有牛 + 全员存活 = 5 星）',
-    hint: '每个牧场中心都有可连接的「木桩」锚点：把牛连到木桩，拖到底或点「一键吸引」，牛就被拉进牧场。想拿 5 星，两个牧场都要有牛、且不损失任何牛。',
-    pastures:  [{ x: .26, y: .34, r: .14 }, { x: .74, y: .66, r: .14 }],
+    hint: '把两对斜对角的牛分别连起来：左下牛 ↔ 上方牛、右上牛 ↔ 下方牛，点「一键吸引」，它们会在各自牧场中心汇合。想拿 5 星，两个牧场都要有牛、且不损失任何牛。',
+    pastures:  [{ x: .32, y: .46, r: .14 }, { x: .68, y: .54, r: .14 }],
     obstacles: [],
     huts:      [],
     cows:      [{ x: .14, y: .74 }, { x: .86, y: .26 }, { x: .50, y: .18 }, { x: .50, y: .82 }],
     wolves:    [],
-    coins:     [{ x: .20, y: .54 }, { x: .80, y: .46 }, { x: .62, y: .74 }],
-    gems:      [{ x: .38, y: .26 }],
+    coins:     [{ x: .248, y: .572 }, { x: .41, y: .32 }, { x: .734, y: .456 }],
+    gems:      [{ x: .68, y: .54 }],
     solution: [
-      { a: 'cow0', b: 'post0', r0: 'min', wait: 2.4 },
-      { a: 'cow2', b: 'post0', r0: 'min', wait: 2.4 },
-      { a: 'cow1', b: 'post1', r0: 'min', wait: 2.4 },
-      { a: 'cow3', b: 'post1', r0: 'min', wait: 2.4 },
+      { a: 'cow0', b: 'cow2', r0: 'min', wait: 2.8 },
+      { a: 'cow1', b: 'cow3', r0: 'min', wait: 2.8 },
     ],
   },
   {
     name: '03 障碍',
     goal: '绕过障碍让所有牛都进入牧场',
-    hint: '障碍柱也能当锚点：把牛连到牧场木桩（或障碍柱），拉到底就能把牛拉到目标一侧；被挡住了就换个锚点试试。',
+    hint: '把左右两侧成对的牛分别连起来拉近，它们会在各自牧场中心汇合；障碍柱也能当锚点，把牛连到障碍柱可以拉/推牛绕开挡路。',
     pastures:  [{ x: .24, y: .50, r: .13 }, { x: .76, y: .50, r: .13 }],
     obstacles: [{ x: .50, y: .26, r: .06 }, { x: .50, y: .74, r: .06 }],
     huts:      [],
-    cows:      [{ x: .14, y: .26 }, { x: .14, y: .74 }, { x: .86, y: .26 }, { x: .86, y: .74 }],
+    cows:      [{ x: .14, y: .26 }, { x: .34, y: .74 }, { x: .86, y: .26 }, { x: .66, y: .74 }],
     wolves:    [],
-    coins:     [{ x: .19, y: .38 }, { x: .19, y: .62 }, { x: .81, y: .38 }],
-    gems:      [{ x: .81, y: .62 }],
+    coins:     [{ x: .21, y: .43 }, { x: .28, y: .60 }, { x: .79, y: .43 }],
+    gems:      [{ x: .76, y: .50 }],
     solution: [
-      { a: 'cow0', b: 'post0', r0: 'min', wait: 2.2 },
-      { a: 'cow1', b: 'post0', r0: 'min', wait: 2.2 },
-      { a: 'cow2', b: 'post1', r0: 'min', wait: 2.2 },
-      { a: 'cow3', b: 'post1', r0: 'min', wait: 2.2 },
+      { a: 'cow0', b: 'cow1', r0: 'min', wait: 2.6 },
+      { a: 'cow2', b: 'cow3', r0: 'min', wait: 2.6 },
     ],
   },
   {
     name: '04 狼来了',
     goal: '在狼的追捕下让所有存活的牛都进入牧场',
-    hint: '每个牧场的木桩都能把牛拉进来——动作要快，狼只追牧场外的牛。有牛被吃后，剩下的牛全进牧场也能通关，只是星少。',
-    pastures:  [{ x: .26, y: .56, r: .14 }, { x: .74, y: .56, r: .14 }],
+    hint: '狼只追牧场外的牛，动作要快：把同侧上下的两头牛连起来拉近，它们会在牧场里汇合。有牛被吃后，剩下的牛全进牧场也能通关，只是星少。',
+    pastures:  [{ x: .20, y: .56, r: .13 }, { x: .80, y: .56, r: .13 }],
     obstacles: [],
     huts:      [],
-    cows:      [{ x: .14, y: .32 }, { x: .14, y: .78 }, { x: .86, y: .32 }, { x: .86, y: .78 }],
-    wolves:    [{ x: .50, y: .14 }],
-    coins:     [{ x: .19, y: .42 }, { x: .19, y: .69 }, { x: .81, y: .42 }],
-    gems:      [{ x: .81, y: .69 }],
+    cows:      [{ x: .20, y: .32 }, { x: .20, y: .80 }, { x: .80, y: .32 }, { x: .80, y: .80 }],
+    wolves:    [{ x: .50, y: .16 }],
+    coins:     [{ x: .20, y: .42 }, { x: .20, y: .70 }, { x: .80, y: .42 }],
+    gems:      [{ x: .80, y: .70 }],
     solution: [
-      { a: 'cow0', b: 'post0', r0: 'min', wait: 2.4 },
-      { a: 'cow1', b: 'post0', r0: 'min', wait: 2.4 },
-      { a: 'cow2', b: 'post1', r0: 'min', wait: 2.4 },
-      { a: 'cow3', b: 'post1', r0: 'min', wait: 2.4 },
+      { a: 'cow0', b: 'cow1', r0: 'min', wait: 2.6 },
+      { a: 'cow2', b: 'cow3', r0: 'min', wait: 2.6 },
     ],
   },
   {
     name: '05 牧场主',
     goal: '在狼群中保护牛群，让所有存活的牛都进入牧场',
-    hint: '牧场木桩、小屋、中央障碍柱都能连接。想让猎人帮忙：让牛从上方靠近小屋把它唤醒，猎人在小屋周围领地内把狼赶回狼窝，狼会晕一会儿再出来。',
-    pastures:  [{ x: .20, y: .68, r: .11 }, { x: .50, y: .82, r: .11 }, { x: .80, y: .68, r: .11 }],
-    obstacles: [{ x: .50, y: .40, r: .06 }],
-    huts:      [{ x: .50, y: .18, r: .045 }],
-    cows:      [{ x: .10, y: .30 }, { x: .36, y: .22 }, { x: .64, y: .22 }, { x: .90, y: .30 }, { x: .20, y: .50 }, { x: .80, y: .50 }],
-    wolves:    [{ x: .30, y: .12 }, { x: .70, y: .12 }],
-    coins:     [{ x: .39, y: .35 }, { x: .86, y: .43 }, { x: .80, y: .58 }],
-    gems:      [{ x: .20, y: .59 }],
+    hint: '把三对牛分别拉近，它们会在各自牧场里汇合。小屋、中央障碍柱、狼窝都能当锚点；让牛靠近小屋可唤醒猎人，猎人在小屋领地内把狼赶回狼窝，狼会晕一会儿再出来。',
+    pastures:  [{ x: .20, y: .64, r: .11 }, { x: .50, y: .80, r: .11 }, { x: .80, y: .64, r: .11 }],
+    obstacles: [{ x: .50, y: .44, r: .06 }],
+    huts:      [{ x: .50, y: .16, r: .045 }],
+    cows:      [{ x: .16, y: .52 }, { x: .24, y: .76 }, { x: .30, y: .80 }, { x: .70, y: .80 }, { x: .76, y: .76 }, { x: .84, y: .52 }],
+    wolves:    [{ x: .28, y: .30 }, { x: .72, y: .30 }],
+    coins:     [{ x: .192, y: .616 }, { x: .43, y: .80 }, { x: .808, y: .616 }],
+    gems:      [{ x: .50, y: .80 }],
     solution: [
-      { a: 'cow1', b: 'post1', r0: 'min', wait: 2.4 },
-      { a: 'cow2', b: 'post1', r0: 'min', wait: 2.4 },
-      { a: 'cow5', b: 'post2', r0: 'min', wait: 2.4 },
-      { a: 'cow3', b: 'post2', r0: 'min', wait: 2.4 },
-      { a: 'cow4', b: 'post0', r0: 'min', wait: 2.4 },
-      { a: 'cow0', b: 'post0', r0: 'min', wait: 2.4 },
+      { a: 'cow0', b: 'cow1', r0: 'min', wait: 2.4 },
+      { a: 'cow4', b: 'cow5', r0: 'min', wait: 2.4 },
+      { a: 'cow2', b: 'cow3', r0: 'min', wait: 2.4 },
     ],
   },
   {
     name: '06 三圈满员',
     goal: '每个牧场都要有牛，且所有存活牛都进牧场',
-    hint: '三个牧场一个都不能空着：把牛分别连到各自牧场的木桩，拉到底即可；中间有障碍柱挡路时换个锚点。',
+    hint: '三个牧场一个都不能空着：把每个牧场两侧成对的牛连起来拉近，它们会在各自牧场中心汇合（中间那对在下方牧场左右两侧）。',
     requireCoverage: true,
     pastures:  [{ x: .20, y: .36, r: .12 }, { x: .80, y: .36, r: .12 }, { x: .50, y: .72, r: .12 }],
     obstacles: [{ x: .50, y: .36, r: .05 }, { x: .30, y: .62, r: .04 }, { x: .70, y: .62, r: .04 }],
     huts:      [],
-    cows:      [{ x: .08, y: .36 }, { x: .32, y: .36 }, { x: .68, y: .36 }, { x: .92, y: .36 }, { x: .38, y: .72 }, { x: .62, y: .72 }],
+    cows:      [{ x: .20, y: .22 }, { x: .20, y: .50 }, { x: .80, y: .22 }, { x: .80, y: .50 }, { x: .32, y: .72 }, { x: .68, y: .72 }],
     wolves:    [],
-    coins:     [{ x: .14, y: .36 }, { x: .74, y: .36 }, { x: .86, y: .36 }],
-    gems:      [{ x: .28, y: .36 }],
+    coins:     [{ x: .20, y: .29 }, { x: .20, y: .44 }, { x: .80, y: .29 }],
+    gems:      [{ x: .50, y: .72 }],
     solution: [
-      { a: 'cow0', b: 'post0', r0: 'min', wait: 2.2 },
-      { a: 'cow1', b: 'post0', r0: 'min', wait: 2.2 },
-      { a: 'cow2', b: 'post1', r0: 'min', wait: 2.2 },
-      { a: 'cow3', b: 'post1', r0: 'min', wait: 2.2 },
-      { a: 'cow4', b: 'post2', r0: 'min', wait: 2.2 },
-      { a: 'cow5', b: 'post2', r0: 'min', wait: 2.2 },
+      { a: 'cow0', b: 'cow1', r0: 'min', wait: 2.4 },
+      { a: 'cow2', b: 'cow3', r0: 'min', wait: 2.4 },
+      { a: 'cow4', b: 'cow5', r0: 'min', wait: 2.4 },
     ],
   },
   {
     name: '07 护住王牛',
     goal: '保护好戴皇冠的王牛，让所有存活的牛都进牧场',
-    hint: '王牛被吃掉会直接失败！先点王牛再点左边牧场木桩，把它拉进牧场；狼追的是牧场外的牛，动作慢一步王牛就危险。',
+    hint: '王牛被吃掉会直接失败！先点王牛和左边同伴建立连接并拉近，它们会在左边牧场汇合；狼追的是牧场外的牛，动作慢一步王牛就危险。',
     vip: true,
     pastures:  [{ x: .28, y: .58, r: .13 }, { x: .72, y: .58, r: .13 }],
     obstacles: [],
     huts:      [],
-    cows:      [{ x: .12, y: .58 }, { x: .42, y: .58, vip: true }, { x: .58, y: .58 }, { x: .88, y: .58 }],
+    cows:      [{ x: .11, y: .58 }, { x: .45, y: .58, vip: true }, { x: .55, y: .58 }, { x: .89, y: .58 }],
     wolves:    [{ x: .50, y: .22 }],
-    coins:     [{ x: .20, y: .58 }, { x: .38, y: .58 }, { x: .64, y: .58 }],
+    coins:     [{ x: .20, y: .58 }, { x: .35, y: .58 }, { x: .64, y: .58 }],
     gems:      [{ x: .80, y: .58 }],
     solution: [
-      { a: 'cow1', b: 'post0', r0: 'min', wait: 2.2 },
-      { a: 'cow0', b: 'post0', r0: 'min', wait: 2.2 },
-      { a: 'cow2', b: 'post1', r0: 'min', wait: 2.2 },
-      { a: 'cow3', b: 'post1', r0: 'min', wait: 2.2 },
+      { a: 'cow0', b: 'cow1', r0: 'min', wait: 2.4 },
+      { a: 'cow2', b: 'cow3', r0: 'min', wait: 2.6 },
     ],
   },
   {
     name: '08 猎狼令',
     goal: '让猎人赶走 1 只狼，再让所有存活牛都进牧场',
-    hint: '先点左上的牛，再点左边牧场木桩：这条路线正好经过小屋，会把追来的狼带进小屋领地；猎人把狼赶回狼窝后，趁它晕着赶紧把其余牛拉进牧场。',
+    hint: '先点左上牛，再点左下牛建立连接并拉近：它们会在左边牧场汇合，路线正好经过小屋，追来的狼会被猎人赶回狼窝；趁狼晕着，再把右边一对拉进右边牧场。',
     minKills: 1,
     pastures:  [{ x: .30, y: .55, r: .13 }, { x: .70, y: .55, r: .13 }],
     obstacles: [],
-    huts:      [{ x: .26, y: .42, r: .045 }],
+    huts:      [{ x: .24, y: .38, r: .045 }],
     cows:      [{ x: .20, y: .25 }, { x: .40, y: .85 }, { x: .60, y: .25 }, { x: .80, y: .85 }],
     wolves:    [{ x: .14, y: .42 }],
     coins:     [{ x: .235, y: .355 }, { x: .36, y: .73 }, { x: .64, y: .37 }],
     gems:      [{ x: .76, y: .73 }],
     solution: [
-      { a: 'cow0', b: 'post0', r0: 'min', wait: 3.2 },
-      { a: 'cow1', b: 'post0', r0: 'min', wait: 2.4 },
-      { a: 'cow2', b: 'post1', r0: 'min', wait: 2.4 },
-      { a: 'cow3', b: 'post1', r0: 'min', wait: 2.4 },
+      { a: 'cow0', b: 'cow1', r0: 'min', wait: 3.2 },
+      { a: 'cow2', b: 'cow3', r0: 'min', wait: 2.6 },
     ],
   },
 ];
@@ -536,7 +520,7 @@ const state = {
   obstacles: [],
   huts: [],
   hunters: [],
-  anchors: [],         // 静态锚点（牧场木桩 / 障碍柱 / 小屋 / 狼窝）：无限质量，可与牛连接提供外力
+  anchors: [],         // 静态锚点（障碍柱 / 小屋 / 狼窝 / 可选固定桩；牧场内不设锚点）：无限质量，可与牛连接提供外力
   sel: null,
   activeBond: null,    // 当前选中、正在底部操作栏调节的连接
   sliderSnap: null,    // 拖动滑块前的连接快照（松手后写入撤销历史）
@@ -766,7 +750,8 @@ function loadLevel(i){
     });
   }
 
-  // 静态锚点：每个牧场中心的木桩、障碍柱、小屋、狼窝（狼窝来自狼的出生点）
+  // 静态锚点：牧场内不设锚点！只把场地上的物体当锚点——障碍柱、小屋、狼窝（狼的出生点）；
+  // 关卡配置里如果显式写了 posts（固定桩，且必须放在牧场外）也支持。
   let aid = -1;
   const addAnchor = (o) => {
     state.anchors.push(Object.assign({
@@ -774,8 +759,8 @@ function loadLevel(i){
       fx: 0, fy: 0, vx: 0, vy: 0, m: Infinity,
     }, o));
   };
-  for (const p of state.pastures){
-    addAnchor({ kind: 'post', label: '木桩', x: p.x, y: p.y, r: clamp(BASE_R() * 0.92, 13, 20) });
+  for (const p of (L.posts || [])){
+    addAnchor({ kind: 'post', label: p.label || '固定桩', x: p.x * W, y: p.y * H, r: clamp(BASE_R() * 0.92, 13, 20) });
   }
   for (const o of state.obstacles){
     addAnchor({ kind: 'rock', label: '障碍柱', x: o.x, y: o.y, r: o.r });
@@ -1016,8 +1001,15 @@ function bondLabel(e){
   return e.type === 'cow' ? (e.vip ? '王牛' : '牛') : '狼';
 }
 
+/* 当前关卡里实际存在的静态锚点类型文案，例如 “障碍柱 / 小屋 / 狼窝”；没有任何锚点时返回空串 */
+function anchorKindsText(){
+  const order = [['rock', '障碍柱'], ['hut', '小屋'], ['den', '狼窝'], ['post', '固定桩']];
+  const have = new Set(state.anchors.map(a => a.kind));
+  return order.filter(([k]) => have.has(k)).map(([, t]) => t).join(' / ');
+}
+
 /* 连接类型：
-   - anchor：牛 ↔ 静态锚点（木桩 / 障碍柱 / 小屋 / 狼窝）→ 外力，可移动牛群重心
+   - anchor：牛 ↔ 静态锚点（障碍柱 / 小屋 / 狼窝 / 固定桩）→ 外力，可移动牛群重心
    - wolf  ：牛 ↔ 狼 → 外力（狼也会被拉动，是活的外力源）
    - inner ：牛 ↔ 牛 → 内力，只改变牛群形状，不改变重心 */
 function bondKind(b){
@@ -1056,9 +1048,12 @@ function openBar(b){
   syncBar();
   focusOnBond(b);
   const k = bondKind(b);
+  const kinds = anchorKindsText();
   setTip(k.external
     ? `外力连接（${bondLabel(A)} ↔ ${bondLabel(B)}）：拖滑块把牛拉向或推离${k.anchorLabel}，可移动整群牛的重心`
-    : '内力连接（牛 ↔ 牛）：只改变牛群形状；要整体移动请连牧场木桩 / 障碍柱 / 小屋');
+    : (kinds
+      ? `内力连接（牛 ↔ 牛）：只改变牛群形状；要整体移动可把牛连到 ${kinds}`
+      : '内力连接（牛 ↔ 牛）：只改变牛群形状；把滑块往左拖，让两头牛在牧场中央汇合'));
 }
 
 /* 滑块映射：-100 = 拉到最近（r0 = R0_MIN，紧贴/靠近锚点），0 = 当前距离（无作用力），+100 = 推到最远（1.9× 当前距离）
@@ -1129,9 +1124,14 @@ function updateBarInfo(){
   }
   const hintEl = document.getElementById('barHint');
   if (hintEl){
-    hintEl.textContent = k.external
-      ? '外力连接：能移动整群牛的重心 · 调好点「继续」'
-      : '内力只改牛群形状；想整体移动，请把牛连到牧场木桩 / 障碍柱 / 小屋 / 狼窝';
+    if (k.external){
+      hintEl.textContent = '外力连接：能移动整群牛的重心 · 调好点「继续」';
+    } else {
+      const kinds = anchorKindsText();
+      hintEl.textContent = kinds
+        ? `内力只改牛群形状；想整体移动，可把牛连到 ${kinds}`
+        : '内力只改牛群形状：往左拖 = 拉近，两头牛会在牧场里汇合';
+    }
   }
 }
 
@@ -1887,6 +1887,13 @@ function hideDeadlock(){
 function showDeadlock(){
   const el = document.getElementById('deadlock');
   if (!el) return;
+  const txt = document.getElementById('dlText');
+  if (txt){
+    const kinds = anchorKindsText();
+    txt.innerHTML = kinds
+      ? `缺少外力：牛↔牛只能改变牛群形状。把牛连到 <b>${kinds}</b> 才能整体移动牛群；也可以重试本关。`
+      : '牛↔牛只改变牛群形状：把滑块往左拖（或点「一键吸引」）让两头牛在牧场里汇合；也可以重试本关。';
+  }
   const hasWolf = state.entities.some(e => e.type === 'wolf');
   const bw = document.getElementById('dlWolf');
   if (bw) bw.classList.toggle('hide', !hasWolf);
@@ -2581,7 +2588,7 @@ function drawInfoCard(){
   } else if (e.type === 'anchor'){
     title = `${e.label}（静态锚点）`;
     lines.push('静止不动 · 可被牛或狼连接（无限质量）');
-    if (e.kind === 'post') lines.push('把牛连到木桩再拉近，就能把牛拉进牧场、移动牛群重心');
+    if (e.kind === 'post') lines.push('把牛连到固定桩再拉近/推远，可以移动牛群重心');
     else if (e.kind === 'rock') lines.push('既能挡路，也能当锚点：把牛拉过来或推出去绕行');
     else if (e.kind === 'hut') lines.push('可作固定支点；牛靠近还会唤醒猎人');
     else if (e.kind === 'den') lines.push('狼的家：被猎人赶回的狼在这里晕一会儿再出来');
@@ -2634,7 +2641,7 @@ function roundRectPath(x, y, w, h, r){
   ctx.closePath();
 }
 
-/* ---------- 静态锚点的绘制：牧场木桩 / 狼窝 / 「锚」徽标 / 牛群重心罗盘 ---------- */
+/* ---------- 静态锚点的绘制：固定桩 / 狼窝 / 「锚」徽标 / 牛群重心罗盘 ---------- */
 function drawPost(a, t){
   const { x, y, r } = a;
   const k = uiScale();
@@ -2813,7 +2820,7 @@ function drawCompass(t){
   ctx.strokeText('牛群重心', lx, ly);
   ctx.fillStyle = col + '.9)';
   ctx.fillText('牛群重心', lx, ly);
-  if (!external && !state.activeBond){
+  if (!external && !state.activeBond && state.anchors.length){
     ctx.font = `600 ${Math.round(9 * k)}px ui-sans-serif,system-ui`;
     ctx.strokeText('连锚点才能整体移动', lx, ly - 12 * k);
     ctx.fillStyle = col + '.68)';
@@ -2875,7 +2882,7 @@ function render(){
 
   for (const o of state.obstacles) drawObstacle(o.x, o.y, o.r);
 
-  // 静态锚点：牧场木桩 / 狼窝（地面层，金币与牛之下）
+  // 静态锚点：固定桩 / 狼窝（地面层，金币与牛之下；当前关卡不放固定桩，牧场内不设锚点）
   for (const a of state.anchors){
     if (a.kind === 'post') drawPost(a, t);
     else if (a.kind === 'den') drawDen(a, t);
@@ -2998,7 +3005,7 @@ function render(){
    交互
    ============================================================ */
 /* 点选物体或静态锚点：按“离点击处相对自身半径的距离”取最近；
-   牛稍微优先（-8），锚点（木桩 / 障碍柱 / 小屋 / 狼窝）同样可被点选并建立连接。
+   牛稍微优先（-8），锚点（障碍柱 / 小屋 / 狼窝 / 固定桩）同样可被点选并建立连接。
    狼窝与狼重叠：醒着的狼优先选狼（活的外力源），晕在狼窝的狼优先选狼窝锚点 */
 function pickEntity(x, y){
   let best = null, bestScore = Infinity;
@@ -3094,7 +3101,7 @@ function pointerDown(e){
         : '已选中，再点一个物体连接（长按可查看状态）');
     } else if (state.sel === ent){
       state.sel = null;
-      setTip('点击牛和牧场木桩建立连接，点连线可调力');
+      setTip('点一头牛，再点另一头牛或带「锚」标的物体建立连接；点连线可调力');
     } else if (isAnchor(state.sel) && isAnchor(ent)){
       // 两个静态锚点都固定不动，连起来没有意义
       state.sel = ent;
@@ -3142,7 +3149,7 @@ function pointerDown(e){
   // 3) 点空白 → 收起操作栏并取消选中（松手后恢复演化）
   if (state.activeBond) closeBar(false);
   state.sel = null;
-  setTip('点一头牛，再点牧场木桩 / 障碍柱 / 小屋 / 狼窝建立连接；点连线可调力');
+  setTip('点一头牛，再点另一头牛或带「锚」标的物体建立连接；点连线可调力');
 }
 
 function pointerMove(e){
