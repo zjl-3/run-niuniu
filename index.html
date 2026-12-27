@@ -1,0 +1,1775 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>原子之间 · 牧场</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;height:100%;overflow:hidden;background:#04070e;}
+  body{
+    font-family:ui-sans-serif,system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    color:#cfe0f5;user-select:none;
+  }
+  canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;}
+
+  #top{
+    position:fixed;left:0;right:0;top:0;
+    padding:14px 16px calc(14px + env(safe-area-inset-top));
+    background:linear-gradient(0deg,rgba(4,7,14,0),rgba(4,7,14,.85) 65%);
+    pointer-events:none;
+    display:flex;justify-content:space-between;align-items:flex-start;
+  }
+  #lv{font-size:14px;font-weight:700;letter-spacing:.4px;}
+  #lvGoal{font-size:11px;color:#5f7794;margin-top:3px;}
+  #stat{
+    font-size:11px;color:#38bdf8;
+    border:1px solid rgba(56,189,248,.3);
+    padding:5px 11px;border-radius:20px;
+    background:rgba(56,189,248,.08);
+    white-space:nowrap;
+  }
+  #stat.ok{color:#34d399;border-color:rgba(52,211,153,.45);background:rgba(52,211,153,.1);}
+  #stat.pause{color:#fb923c;border-color:rgba(251,146,60,.45);background:rgba(251,146,60,.1);}
+  #stat.fail{color:#f87171;border-color:rgba(248,113,113,.45);background:rgba(248,113,113,.1);}
+
+  #topRight{display:flex;flex-direction:column;align-items:flex-end;}
+  #coinChip{
+    display:flex;align-items:center;gap:5px;margin-top:6px;
+    font-size:11px;font-weight:700;color:#fcd34d;letter-spacing:.3px;
+  }
+  #coinChip i{
+    width:12px;height:12px;border-radius:50%;display:inline-block;
+    background:radial-gradient(circle at 35% 35%, #fef3c7, #f59e0b 60%, #b45309);
+    box-shadow:0 0 7px rgba(251,191,36,.65);
+  }
+  #coinChip.bump{animation:coinBump .28s ease;}
+  @keyframes coinBump{0%{transform:scale(1);}40%{transform:scale(1.28);}100%{transform:scale(1);}}
+  #wallet{font-size:10px;color:#7c8ea6;margin-top:3px;letter-spacing:.2px;}
+
+  #hud{
+    position:fixed;left:0;right:0;bottom:0;
+    padding:16px 16px calc(16px + env(safe-area-inset-bottom));
+    background:linear-gradient(180deg,rgba(4,7,14,0),rgba(4,7,14,.9) 55%);
+    pointer-events:none;
+    display:flex;justify-content:center;align-items:center;gap:12px;
+  }
+  #tip{
+    font-size:13px;color:#8fb4d9;letter-spacing:.3px;
+    text-align:center;line-height:1.5;
+  }
+  #tip b{color:#38bdf8;font-weight:700;}
+  #restart,#undo{
+    pointer-events:auto;
+    background:rgba(20,32,52,.9);
+    border:1px solid rgba(120,170,255,.22);
+    color:#8fb4d9;
+    padding:8px 14px;border-radius:9px;
+    font-size:12px;font-weight:600;cursor:pointer;
+    font-family:inherit;
+    flex:0 0 auto;
+  }
+  #restart:active,#undo:active{background:rgba(30,48,78,.9);}
+  #undo{display:none;color:#7dd3fc;border-color:rgba(125,211,252,.35);background:rgba(20,40,64,.9);}
+  #undo.show{display:block;}
+
+  #next{
+    position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
+    padding:16px 38px;border-radius:16px;
+    background:linear-gradient(180deg,#1a8fd6,#0e6fa8);
+    border:1px solid #2aa8ef;color:#fff;
+    font-size:15px;font-weight:700;cursor:pointer;
+    font-family:inherit;
+    box-shadow:0 10px 40px rgba(56,189,248,.45);
+    display:none;
+    animation:pop .3s cubic-bezier(.2,1.4,.4,1);
+  }
+  #next.show{display:block;}
+  #next.fail{
+    background:linear-gradient(180deg,#d94a3a,#a82e1e);
+    border-color:#e06a4a;
+    box-shadow:0 10px 40px rgba(248,113,113,.4);
+  }
+  @keyframes pop{from{transform:translate(-50%,-50%) scale(.7);opacity:0;}to{transform:translate(-50%,-50%) scale(1);opacity:1;}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="top">
+  <div>
+    <div id="lv">01 入圈</div>
+    <div id="lvGoal">让所有牛都进入牧场</div>
+  </div>
+  <div id="topRight">
+    <div id="stat">等待操作</div>
+    <div id="coinChip"><i></i><span id="coinNum">0/0</span></div>
+    <div id="wallet">累计金币 0</div>
+  </div>
+</div>
+
+<div id="hud">
+  <div id="tip">点击两个物体建立连接</div>
+  <button id="undo">撤销删除</button>
+  <button id="restart">重来</button>
+</div>
+
+<button id="next">下一关 →</button>
+
+<script>
+(() => {
+'use strict';
+
+/* ============================================================
+   基础
+   ============================================================ */
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
+
+const CFG = {
+  K_SPRING:     4.5,
+  K_CONTACT:    70,
+  DAMP:         2.4,
+  F_MAX:        3000,
+  R0_MIN:       30,
+  R0_MAX:       460,
+  STAY_TIME:    0.45,
+  FIXED_DT:     1 / 120,
+  PICK_PAD:     48,
+  CTRL_PAD:     42,
+  CTRL_OFFSET:  42,
+  DEL_PAD:      18,   // × 的点击半径（须小于 DEL_OFFSET/2，避免压到圆点的操作区）
+  DEL_OFFSET:   38,   // × 离控制点的距离（原来 20，图形贴在一起容易误触）
+  DEL_SLOP:     8,    // 按下 × 后允许的手指抖动，超过即取消删除
+  DEL_R:        11,   // × 的绘制半径
+  WOLF_SPEED:   72,
+  WOLF_ACCEL:   3.2,
+  CATCH_RATIO:  0.82,  // 咬合判定：狼与牛中心距 < (两半径之和) × 该值，随屏幕尺寸自动缩放
+  HUNTER_SPEED: 88,    // 只比狼略快（原 105），追上需要时间
+  HUNTER_LEASH: 0.22,  // 猎人只在小屋周围 0.22×屏幕短边 的领地内追狼，狼跑出范围就放弃
+  HUNTER_WAKE:  0.9,   // 被唤醒后出屋前摇（秒）
+  HUNTER_REST:  2.5,   // 猎人回屋后小屋冷却（秒），防止连续唤醒
+  HUT_TRIGGER:  10,
+  COIN_VALUE:   1,     // 金币面值
+  GEM_VALUE:    5,     // 钻石面值
+};
+
+/* ============================================================
+   关卡
+   ============================================================ */
+const LEVELS = [
+  {
+    name: '01 入圈',
+    goal: '让所有牛都进入牧场',
+    hint: '点击两头牛建立连接，把圆点拖近，牛就会互相靠近。牛碰到金币或钻石即可拾取。',
+    pastures:  [{ x: .50, y: .52, r: .16 }],
+    obstacles: [],
+    huts:      [],
+    cows:      [{ x: .18, y: .52 }, { x: .82, y: .52 }],
+    wolves:    [],
+    coins:     [{ x: .30, y: .52 }, { x: .38, y: .52 }, { x: .70, y: .52 }],
+    gems:      [{ x: .50, y: .52 }],
+  },
+  {
+    name: '02 双圈',
+    goal: '让所有牛都进入牧场（每个牧场都有牛 + 全员存活 = 5 星）',
+    hint: '必须所有牛都进牧场才通关。想拿 5 星，要让两个牧场各有牛、且不损失任何牛。',
+    pastures:  [{ x: .26, y: .34, r: .14 }, { x: .74, y: .66, r: .14 }],
+    obstacles: [],
+    huts:      [],
+    cows:      [{ x: .14, y: .74 }, { x: .86, y: .26 }, { x: .50, y: .18 }, { x: .50, y: .82 }],
+    wolves:    [],
+    coins:     [{ x: .23, y: .60 }, { x: .41, y: .32 }, { x: .77, y: .40 }],
+    gems:      [{ x: .68, y: .54 }],
+  },
+  {
+    name: '03 障碍',
+    goal: '绕过障碍让所有牛都进入牧场',
+    hint: '障碍物挡路，牛要绕过去。可以利用排斥力把牛推过障碍。',
+    pastures:  [{ x: .24, y: .50, r: .13 }, { x: .76, y: .50, r: .13 }],
+    obstacles: [{ x: .50, y: .26, r: .06 }, { x: .50, y: .74, r: .06 }],
+    huts:      [],
+    cows:      [{ x: .14, y: .26 }, { x: .14, y: .74 }, { x: .86, y: .26 }, { x: .86, y: .74 }],
+    wolves:    [],
+    coins:     [{ x: .14, y: .40 }, { x: .14, y: .60 }, { x: .86, y: .40 }],
+    gems:      [{ x: .86, y: .60 }],
+  },
+  {
+    name: '04 狼来了',
+    goal: '在狼的追捕下让所有存活的牛都进入牧场',
+    hint: '牧场里才安全。有牛被吃后，剩下的牛全进牧场也能通关，只是星少。',
+    pastures:  [{ x: .26, y: .56, r: .14 }, { x: .74, y: .56, r: .14 }],
+    obstacles: [],
+    huts:      [],
+    cows:      [{ x: .14, y: .32 }, { x: .14, y: .78 }, { x: .86, y: .32 }, { x: .86, y: .78 }],
+    wolves:    [{ x: .50, y: .14 }],
+    coins:     [{ x: .14, y: .42 }, { x: .14, y: .66 }, { x: .86, y: .42 }],
+    gems:      [{ x: .86, y: .66 }],
+  },
+  {
+    name: '05 牧场主',
+    goal: '在狼群中保护牛群，让所有存活的牛都进入牧场',
+    hint: '让牛去碰小屋唤醒猎人。猎人只在小屋附近巡逻，狼跑远就不追了；每次回屋要歇一会儿。',
+    pastures:  [{ x: .20, y: .68, r: .11 }, { x: .50, y: .82, r: .11 }, { x: .80, y: .68, r: .11 }],
+    obstacles: [{ x: .50, y: .40, r: .06 }],
+    huts:      [{ x: .50, y: .18, r: .045 }],
+    cows:      [{ x: .10, y: .30 }, { x: .36, y: .22 }, { x: .64, y: .22 }, { x: .90, y: .30 }, { x: .20, y: .50 }, { x: .80, y: .50 }],
+    wolves:    [{ x: .30, y: .12 }, { x: .70, y: .12 }],
+    coins:     [{ x: .28, y: .36 }, { x: .72, y: .36 }, { x: .43, y: .20 }],
+    gems:      [{ x: .57, y: .20 }],
+  },
+];
+
+/* ============================================================
+   状态
+   ============================================================ */
+const state = {
+  level: 0,
+  entities: [],
+  bonds: [],
+  pastures: [],
+  obstacles: [],
+  huts: [],
+  hunters: [],
+  sel: null,
+  drag: null,
+  deletePress: null,
+  lastDeleted: null,   // 最近删掉的一条连接，用于「撤销删除」
+  effects: [],         // 瞬时反馈特效（被吃 / 猎人击杀 / 拾取）
+  coins: [],           // 本关的金币与钻石
+  coinsGot: 0,         // 本关已拾取的金币价值
+  levelCoinValue: 0,   // 本关可拾取的总价值
+  wallet: loadWallet(),// 累计金币（localStorage 持久化）
+  paused: false,
+  done: false,
+  failed: false,
+  stayTime: 0,
+  stars: 0,
+  nextId: 1,
+};
+
+/* ============================================================
+   画布
+   ============================================================ */
+const canvas = document.getElementById('cv');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+
+/* 不同屏幕下的速度基准：手机屏幕小，狼/猎人速度按比例放慢，手感与桌面接近 */
+const worldScale = () => clamp(Math.min(W, H) / 700, 0.55, 1.1);
+
+function resize(){
+  const oldW = W, oldH = H;
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width  = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  if (!oldW || !oldH) return;
+  const rw = Math.abs(W - oldW) / oldW;
+  const rh = Math.abs(H - oldH) / oldH;
+  // 横竖屏切换或窗口明显变化 → 按比例重排；小幅变化只做边界修正
+  if (rw > 0.15 || rh > 0.15 || (W > H) !== (oldW > H)){
+    reflow(oldW, oldH);
+  } else {
+    clampToBounds();
+  }
+}
+resize();
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 50));
+
+/* 旋转屏幕 / 窗口大小明显变化：所有物体按比例重排，避免关卡错位 */
+function reflow(oldW, oldH){
+  if (!oldW || !oldH) return;
+  const rx = W / oldW, ry = H / oldH;
+  const rs = Math.min(W, H) / Math.min(oldW, oldH);
+  const m = Math.min(W, H);
+
+  state.drag = null;
+  state.deletePress = null;
+
+  for (const p of state.pastures){ p.x *= rx; p.y *= ry; p.r *= rs; }
+  for (const o of state.obstacles){ o.x *= rx; o.y *= ry; o.r = Math.min(o.r * rs, m * 0.09); }
+  for (const h of state.huts){ h.x *= rx; h.y *= ry; h.r *= rs; }
+  for (const e of state.entities){ e.x *= rx; e.y *= ry; e.r *= rs; e.vx *= rx; e.vy *= ry; }
+  for (const h of state.hunters){ h.x *= rx; h.y *= ry; h.r *= rs; }
+  for (const b of state.bonds){ b.r0 = clamp(b.r0 * rs, CFG.R0_MIN, CFG.R0_MAX); }
+  for (const c of state.coins){ c.x *= rx; c.y *= ry; c.r *= rs; }
+  state.effects.length = 0;
+  clampToBounds();
+}
+
+/* 视口小幅变化（如手机地址栏收起）或重排后：把跑出边界的物体拉回场内 */
+function clampToBounds(){
+  const fix = (o) => {
+    const pad = o.r + 2;
+    o.x = clamp(o.x, pad, Math.max(pad, W - pad));
+    o.y = clamp(o.y, pad, Math.max(pad, H - pad));
+  };
+  for (const e of state.entities) if (e.alive) fix(e);
+  for (const h of state.hunters) fix(h);
+}
+
+const BASE_R = () => clamp(Math.min(W, H) * 0.044, 16, 22);
+const COIN_R = () => BASE_R() * 0.62;
+const GEM_R  = () => BASE_R() * 0.74;
+const WALLET_KEY = 'between_atoms_pasture_wallet_v1';
+
+/* 累计金币：存在 localStorage，读写失败（隐私模式/无环境）时自动降级为 0 且不报错 */
+function loadWallet(){
+  try {
+    if (typeof localStorage === 'undefined') return 0;
+    const v = parseInt(localStorage.getItem(WALLET_KEY), 10);
+    return Number.isFinite(v) && v > 0 ? v : 0;
+  } catch (e){ return 0; }
+}
+function saveWallet(v){
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(WALLET_KEY, String(v)); } catch (e){}
+}
+
+function updateCoinHUD(bump){
+  const numEl = document.getElementById('coinNum');
+  const chip = document.getElementById('coinChip');
+  const walletEl = document.getElementById('wallet');
+  if (numEl) numEl.textContent = state.coinsGot + '/' + state.levelCoinValue;
+  if (walletEl) walletEl.textContent = '累计金币 ' + state.wallet;
+  if (bump && chip){
+    chip.classList.remove('bump');
+    void chip.offsetWidth;
+    chip.classList.add('bump');
+  }
+}
+
+/* ============================================================
+   关卡加载
+   ============================================================ */
+function loadLevel(i){
+  state.level = i;
+  const L = LEVELS[i];
+  const r = BASE_R();
+  const m = Math.min(W, H);
+
+  state.entities = [];
+  state.bonds = [];
+  state.pastures = [];
+  state.obstacles = [];
+  state.huts = [];
+  state.hunters = [];
+  state.sel = null;
+  state.drag = null;
+  state.deletePress = null;
+  state.lastDeleted = null;
+  state.effects = [];
+  state.coins = [];
+  state.coinsGot = 0;
+  state.levelCoinValue = 0;
+  state.paused = false;
+  state.done = false;
+  state.failed = false;
+  state.stayTime = 0;
+  state.stars = 0;
+  state.nextId = 1;
+
+  state.pastures = L.pastures.map(p => ({
+    x: p.x * W, y: p.y * H,
+    r: Math.min(p.r * m, m * 0.18),
+  }));
+
+  state.obstacles = L.obstacles.map(o => ({
+    x: o.x * W, y: o.y * H,
+    r: Math.min(o.r * m, m * 0.09),
+  }));
+
+  state.huts = L.huts.map(h => ({
+    id: state.nextId++,
+    x: h.x * W, y: h.y * H,
+    r: Math.min(h.r * m, m * 0.06),
+    hunterActive: false,
+    rest: 0,           // 冷却剩余时间（秒）
+  }));
+
+  // 金币与钻石
+  for (const c of (L.coins || [])){
+    state.coins.push({ type: 'coin', x: c.x * W, y: c.y * H, r: COIN_R(), taken: false, phase: Math.random() * TAU });
+    state.levelCoinValue += CFG.COIN_VALUE;
+  }
+  for (const g of (L.gems || [])){
+    state.coins.push({ type: 'gem', x: g.x * W, y: g.y * H, r: GEM_R(), taken: false, phase: Math.random() * TAU });
+    state.levelCoinValue += CFG.GEM_VALUE;
+  }
+
+  const vk = worldScale();
+  for (const c of L.cows){
+    state.entities.push({
+      type: 'cow', id: state.nextId++,
+      x: c.x * W, y: c.y * H,
+      vx: (Math.random() - .5) * 30 * vk,
+      vy: (Math.random() - .5) * 30 * vk,
+      r, m: 1, fx: 0, fy: 0, alive: true,
+    });
+  }
+
+  for (const w of L.wolves){
+    state.entities.push({
+      type: 'wolf', id: state.nextId++,
+      x: w.x * W, y: w.y * H,
+      vx: 0, vy: 0,
+      r: r * 0.92, m: 1.1, fx: 0, fy: 0, alive: true,
+    });
+  }
+
+  document.getElementById('lv').textContent = L.name;
+  document.getElementById('lvGoal').textContent = L.goal;
+  document.getElementById('next').classList.remove('show', 'fail');
+  updateUndoBtn();
+  updateCoinHUD(false);
+  setStat('等待操作');
+  setTip(L.hint || '点击两个物体建立连接');
+}
+
+function updateUndoBtn(){
+  const btn = document.getElementById('undo');
+  btn.classList.toggle('show', !!(state.lastDeleted && !state.done && !state.failed));
+}
+
+function setStat(text, cls){
+  const el = document.getElementById('stat');
+  el.textContent = text;
+  el.className = cls || '';
+}
+function setTip(html){
+  document.getElementById('tip').innerHTML = html;
+}
+
+/* ============================================================
+   工具
+   ============================================================ */
+function getEntity(id){
+  return state.entities.find(e => e.id === id);
+}
+
+function isCowSafe(cow){
+  for (const p of state.pastures){
+    if (Math.hypot(cow.x - p.x, cow.y - p.y) < p.r) return true;
+  }
+  return false;
+}
+
+function controlPos(b){
+  const A = getEntity(b.a);
+  const B = getEntity(b.b);
+  if (!A || !B) return { x: 0, y: 0 };
+  const dx = B.x - A.x, dy = B.y - A.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+  const px = -uy, py = ux;
+  return {
+    x: A.x + ux * b.r0 + px * CFG.CTRL_OFFSET,
+    y: A.y + uy * b.r0 + py * CFG.CTRL_OFFSET,
+  };
+}
+
+function deleteBtnPos(b){
+  const A = getEntity(b.a);
+  const B = getEntity(b.b);
+  if (!A || !B) return null;
+  const cp = controlPos(b);
+  // 固定在控制点外侧的垂直方向，不随 r0 拖动而绕圈摆动
+  const dx = B.x - A.x, dy = B.y - A.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+  const px = -uy, py = ux;
+  return {
+    x: cp.x + px * CFG.DEL_OFFSET,
+    y: cp.y + py * CFG.DEL_OFFSET,
+  };
+}
+
+function bondAlive(b){
+  const A = getEntity(b.a);
+  const B = getEntity(b.b);
+  return !!(A && B && A.alive && B.alive);
+}
+
+/* 统一判定按下点对应的操作。
+   同时命中控制点和 × 时，取离手指更近的那个；
+   距离相同时优先控制点——拖动圆点时不会误删连接。 */
+function pickBondAction(x, y){
+  let best = null, bestKind = null, bestD = Infinity;
+  for (const b of state.bonds){
+    if (!bondAlive(b)) continue;
+
+    const cp = controlPos(b);
+    const dc = Math.hypot(cp.x - x, cp.y - y);
+    if (dc <= CFG.CTRL_PAD && dc < bestD){
+      bestD = dc; best = b; bestKind = 'control';
+    }
+
+    const db = deleteBtnPos(b);
+    if (!db) continue;
+    const dd = Math.hypot(db.x - x, db.y - y);
+    if (dd <= CFG.DEL_PAD && dd < bestD){
+      bestD = dd; best = b; bestKind = 'delete';
+    }
+  }
+  return best ? { bond: best, kind: bestKind } : null;
+}
+
+/* ============================================================
+   星级计算
+   ------------------------------------------------------------
+   基础通关（所有存活牛都在牧场）：1 星
+   每个牧场都有牛：+2 星
+   所有牛存活：+2 星
+   最高 5 星
+   ============================================================ */
+function calcStars(){
+  const aliveCows = state.entities.filter(e => e.type === 'cow' && e.alive);
+  if (aliveCows.length === 0) return 0;
+
+  let stars = 1;
+
+  // 每个牧场都有牛（只看存活的牛）
+  let allCovered = true;
+  for (const p of state.pastures){
+    let has = false;
+    for (const cow of aliveCows){
+      if (Math.hypot(cow.x - p.x, cow.y - p.y) < p.r){ has = true; break; }
+    }
+    if (!has){ allCovered = false; break; }
+  }
+  if (allCovered) stars += 2;
+
+  // 所有牛存活
+  const totalCows = state.entities.filter(e => e.type === 'cow').length;
+  if (aliveCows.length === totalCows) stars += 2;
+
+  return stars;
+}
+
+/* 某个物体死亡后：清掉与它相关的连接与选中状态 */
+function dropEntity(e){
+  state.bonds = state.bonds.filter(b => b.a !== e.id && b.b !== e.id);
+  if (state.sel === e) state.sel = null;
+}
+
+/* 瞬时反馈特效：被吃（bite）、猎人击杀（slash）、拾取（coin / gem） */
+function addEffect(type, x, y, text){
+  state.effects.push({
+    type, x, y, text: text || '', age: 0,
+    life: type === 'coin' || type === 'gem' ? 0.7 : 0.55,
+  });
+}
+
+/* ============================================================
+   猎人
+   ============================================================ */
+function spawnHunter(hut){
+  hut.hunterActive = true;
+  state.hunters.push({
+    x: hut.x, y: hut.y,
+    vx: 0, vy: 0,
+    r: BASE_R() * 1.05,
+    hutId: hut.id,
+    state: 'waking',
+    wake: CFG.HUNTER_WAKE,
+    alive: true,
+  });
+  setTip('猎人被唤醒，正在出屋…');
+}
+
+function updateHunters(dt){
+  const sp = CFG.HUNTER_SPEED * worldScale();
+  const leash = Math.min(W, H) * CFG.HUNTER_LEASH;
+
+  for (const h of state.hunters){
+    if (!h.alive) continue;
+
+    if (h.state === 'waking'){
+      // 出屋前摇：站定片刻
+      h.vx = 0; h.vy = 0;
+      h.wake -= dt;
+      if (h.wake <= 0) h.state = 'chasing';
+    } else if (h.state === 'chasing'){
+      const hut = state.huts.find(hu => hu.id === h.hutId);
+
+      let target = null, bestD = Infinity;
+      for (const e of state.entities){
+        if (e.type !== 'wolf' || !e.alive) continue;
+        const d = Math.hypot(e.x - h.x, e.y - h.y);
+        if (d < bestD){ bestD = d; target = e; }
+      }
+
+      // 只追捕小屋领地内的狼：目标跑出范围就放弃回屋
+      if (target && hut){
+        const dHome = Math.hypot(target.x - hut.x, target.y - hut.y);
+        if (dHome > leash) target = null;
+      }
+
+      if (target){
+        const dx = target.x - h.x;
+        const dy = target.y - h.y;
+        const d = Math.hypot(dx, dy) || 1;
+        h.vx = (dx / d) * sp;
+        h.vy = (dy / d) * sp;
+
+        if (d < h.r + target.r){
+          target.alive = false;
+          h.state = 'returning';
+          dropEntity(target);
+          addEffect('slash', target.x, target.y);
+          setTip('猎人杀死了一只狼！');
+        }
+      } else {
+        h.state = 'returning';
+      }
+    } else if (h.state === 'returning'){
+      const hut = state.huts.find(hu => hu.id === h.hutId);
+      if (!hut){ h.alive = false; continue; }
+
+      const dx = hut.x - h.x;
+      const dy = hut.y - h.y;
+      const d = Math.hypot(dx, dy) || 1;
+
+      if (d < 12){
+        h.alive = false;
+        h.vx = 0; h.vy = 0;
+        hut.hunterActive = false;
+        hut.rest = CFG.HUNTER_REST;
+      } else {
+        h.vx = (dx / d) * sp * 0.7;
+        h.vy = (dy / d) * sp * 0.7;
+      }
+    }
+
+    h.x += h.vx * dt;
+    h.y += h.vy * dt;
+
+    h.x = clamp(h.x, h.r, W - h.r);
+    h.y = clamp(h.y, h.r, H - h.r);
+
+    for (const obs of state.obstacles){
+      const dx = h.x - obs.x;
+      const dy = h.y - obs.y;
+      const d = Math.hypot(dx, dy) || 1e-6;
+      if (d < h.r + obs.r){
+        const ux = dx / d, uy = dy / d;
+        h.x = obs.x + ux * (h.r + obs.r);
+        h.y = obs.y + uy * (h.r + obs.r);
+      }
+    }
+  }
+
+  state.hunters = state.hunters.filter(h => h.alive);
+}
+
+function checkHutTrigger(dt){
+  for (const hut of state.huts){
+    // 猎人回屋后的冷却：期间牛再碰小屋也不会出猎
+    if (hut.rest > 0){
+      hut.rest = Math.max(0, hut.rest - dt);
+      continue;
+    }
+    if (hut.hunterActive) continue;
+    const hasWolf = state.entities.some(e => e.type === 'wolf' && e.alive);
+    if (!hasWolf) continue;
+
+    for (const e of state.entities){
+      if (e.type !== 'cow' || !e.alive) continue;
+      const d = Math.hypot(e.x - hut.x, e.y - hut.y);
+      if (d < e.r + hut.r + CFG.HUT_TRIGGER * worldScale()){
+        spawnHunter(hut);
+        break;
+      }
+    }
+  }
+}
+
+/* ============================================================
+   物理
+   ============================================================ */
+function step(dt){
+  const es = state.entities;
+
+  for (const e of es){
+    if (!e.alive) continue;
+    e.fx = 0; e.fy = 0;
+  }
+
+  for (const b of state.bonds){
+    const A = getEntity(b.a);
+    const B = getEntity(b.b);
+    if (!A || !B || !A.alive || !B.alive) continue;
+
+    let dx = B.x - A.x, dy = B.y - A.y;
+    let r = Math.hypot(dx, dy) || 1e-6;
+    const ux = dx / r, uy = dy / r;
+
+    let f = CFG.K_SPRING * (r - b.r0);
+    f = clamp(f, -CFG.F_MAX, CFG.F_MAX);
+
+    A.fx += f * ux;  A.fy += f * uy;
+    B.fx -= f * ux;  B.fy -= f * uy;
+  }
+
+  for (let i = 0; i < es.length; i++){
+    if (!es[i].alive) continue;
+    for (let j = i + 1; j < es.length; j++){
+      if (!es[j].alive) continue;
+      const A = es[i], B = es[j];
+      let dx = B.x - A.x, dy = B.y - A.y;
+      let r = Math.hypot(dx, dy) || 1e-6;
+      const minD = A.r + B.r;
+      if (r < minD){
+        const ux = dx / r, uy = dy / r;
+        const f = -CFG.K_CONTACT * (minD - r);
+        A.fx += f * ux;  A.fy += f * uy;
+        B.fx -= f * ux;  B.fy -= f * uy;
+      }
+    }
+  }
+
+  const damp = Math.exp(-CFG.DAMP * dt);
+  for (const e of es){
+    if (!e.alive) continue;
+    e.vx += (e.fx / e.m) * dt;
+    e.vy += (e.fy / e.m) * dt;
+    e.vx *= damp;
+    e.vy *= damp;
+    e.x += e.vx * dt;
+    e.y += e.vy * dt;
+  }
+
+  updateWolfAI(dt);
+  updateHunters(dt);
+  checkHutTrigger(dt);
+
+  for (const e of es){
+    if (!e.alive) continue;
+    const pad = e.r + 2;
+    if (e.x < pad){ e.x = pad; e.vx = Math.abs(e.vx) * .35; }
+    if (e.x > W - pad){ e.x = W - pad; e.vx = -Math.abs(e.vx) * .35; }
+    if (e.y < pad){ e.y = pad; e.vy = Math.abs(e.vy) * .35; }
+    if (e.y > H - pad){ e.y = H - pad; e.vy = -Math.abs(e.vy) * .35; }
+
+    for (const obs of state.obstacles){
+      const dx = e.x - obs.x, dy = e.y - obs.y;
+      const d = Math.hypot(dx, dy) || 1e-6;
+      const minD = e.r + obs.r;
+      if (d < minD){
+        const ux = dx / d, uy = dy / d;
+        const overlap = minD - d;
+        e.x += ux * overlap;
+        e.y += uy * overlap;
+        const vn = e.vx * ux + e.vy * uy;
+        if (vn < 0){
+          e.vx -= 1.6 * vn * ux;
+          e.vy -= 1.6 * vn * uy;
+        }
+      }
+    }
+  }
+
+  checkWolfCatch();
+  checkPickups();
+  checkEnd(dt);
+}
+
+function updateWolfAI(dt){
+  const sp = CFG.WOLF_SPEED * worldScale();
+  for (const e of state.entities){
+    if (e.type !== 'wolf' || !e.alive) continue;
+
+    let target = null, bestD = Infinity;
+    for (const cow of state.entities){
+      if (cow.type !== 'cow' || !cow.alive) continue;
+      if (isCowSafe(cow)) continue;
+      const d = Math.hypot(cow.x - e.x, cow.y - e.y);
+      if (d < bestD){ bestD = d; target = cow; }
+    }
+
+    if (target){
+      const dx = target.x - e.x;
+      const dy = target.y - e.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const ux = dx / d, uy = dy / d;
+
+      const desiredVx = ux * sp;
+      const desiredVy = uy * sp;
+      const k = Math.min(1, CFG.WOLF_ACCEL * dt);
+
+      e.vx += (desiredVx - e.vx) * k;
+      e.vy += (desiredVy - e.vy) * k;
+    }
+  }
+}
+
+function checkWolfCatch(){
+  for (const wolf of state.entities){
+    if (wolf.type !== 'wolf' || !wolf.alive) continue;
+
+    for (const cow of state.entities){
+      if (cow.type !== 'cow' || !cow.alive) continue;
+      if (isCowSafe(cow)) continue;
+
+      const d = Math.hypot(wolf.x - cow.x, wolf.y - cow.y);
+      if (d < (wolf.r + cow.r) * CFG.CATCH_RATIO){
+        cow.alive = false;
+        dropEntity(cow);
+        addEffect('bite', cow.x, cow.y);
+        setTip('一头牛被狼吃了！');
+      }
+    }
+  }
+}
+
+/* ============================================================
+   拾取：活着的牛碰到金币 / 钻石即收集
+   ============================================================ */
+function checkPickups(){
+  const cows = state.entities.filter(e => e.type === 'cow' && e.alive);
+  if (!cows.length) return;
+
+  for (const c of state.coins){
+    if (c.taken) continue;
+    for (const cow of cows){
+      const d = Math.hypot(cow.x - c.x, cow.y - c.y);
+      if (d < cow.r + c.r * 0.8){
+        c.taken = true;
+        const v = c.type === 'gem' ? CFG.GEM_VALUE : CFG.COIN_VALUE;
+        state.coinsGot += v;
+        addEffect(c.type, c.x, c.y, '+' + v);
+        updateCoinHUD(true);
+        setTip(c.type === 'gem' ? `拾取钻石 +${v} 金币！` : `拾取金币 +${v}`);
+        break;
+      }
+    }
+  }
+}
+
+/* ============================================================
+   通关判定
+   ------------------------------------------------------------
+   失败：所有牛被吃
+   通关：所有存活牛都在牧场，稳定 0.45 秒
+   星级：
+     - 基础 1 星
+     - 每个牧场都有牛 +2
+     - 所有牛存活 +2
+   金币：
+     - 拾取的即时入账，通关时才存入累计金币；重来/失败不结算
+   ============================================================ */
+function checkEnd(dt){
+  if (state.done || state.failed) return;
+
+  const aliveCows = state.entities.filter(e => e.type === 'cow' && e.alive);
+
+  if (aliveCows.length === 0){
+    state.failed = true;
+    state.sel = null; state.drag = null; state.deletePress = null;
+    updateUndoBtn();
+    setStat('失败 ✗', 'fail');
+    setTip('所有牛都被吃了，重来一次吧');
+    showNext(true);
+    return;
+  }
+
+  // 核心：所有存活牛都必须在牧场里
+  let allSafe = true;
+  for (const cow of aliveCows){
+    if (!isCowSafe(cow)){ allSafe = false; break; }
+  }
+
+  if (allSafe){
+    state.stayTime += dt;
+    if (state.stayTime >= CFG.STAY_TIME){
+      state.done = true;
+      state.sel = null; state.drag = null; state.deletePress = null;
+      const stars = calcStars();
+      state.stars = stars;
+
+      // 本关拾取的金币在通关时存入累计
+      state.wallet += state.coinsGot;
+      saveWallet(state.wallet);
+
+      updateUndoBtn();
+      updateCoinHUD(false);
+      setStat('通过 ' + '★'.repeat(stars), 'ok');
+      setTip('通关！' + stars + ' 星 · 金币 +' + state.coinsGot + '（累计 ' + state.wallet + '）'
+        + (stars < 5 ? ' · 可重玩冲更高星' : ' · 完美！'));
+      showNext(false);
+    }
+  } else {
+    state.stayTime = 0;
+  }
+}
+
+function showNext(isFail){
+  const btn = document.getElementById('next');
+  btn.classList.toggle('fail', isFail);
+  if (isFail){
+    btn.textContent = '重来本关';
+  } else {
+    const stars = state.stars || 0;
+    btn.textContent = '★'.repeat(stars) + ' 下一关 →';
+  }
+  btn.classList.add('show');
+}
+
+/* ============================================================
+   绘制
+   ============================================================ */
+function drawCow(x, y, r, inSafe){
+  ctx.save();
+  const grad = ctx.createRadialGradient(x - r*.35, y - r*.35, r*.1, x, y, r);
+  if (inSafe){
+    grad.addColorStop(0, '#6ee7b7');
+    grad.addColorStop(1, '#059669');
+  } else {
+    grad.addColorStop(0, '#e2e8f0');
+    grad.addColorStop(1, '#94a3b8');
+  }
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = inSafe ? '#047857' : '#64748b';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = '#f59e0b';
+  ctx.beginPath();
+  ctx.moveTo(x - r*.55, y - r*.65);
+  ctx.lineTo(x - r*.88, y - r*1.08);
+  ctx.lineTo(x - r*.25, y - r*.82);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x + r*.55, y - r*.65);
+  ctx.lineTo(x + r*.88, y - r*1.08);
+  ctx.lineTo(x + r*.25, y - r*.82);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = inSafe ? '#a7f3d0' : '#cbd5e1';
+  ctx.beginPath();
+  ctx.ellipse(x - r*.78, y - r*.28, r*.24, r*.14, -0.45, 0, TAU);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(x + r*.78, y - r*.28, r*.24, r*.14, 0.45, 0, TAU);
+  ctx.fill();
+
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(x - r*.28, y - r*.12, r*.19, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + r*.28, y - r*.12, r*.19, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath(); ctx.arc(x - r*.28, y - r*.12, r*.09, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + r*.28, y - r*.12, r*.09, 0, TAU); ctx.fill();
+
+  ctx.fillStyle = '#fda4af';
+  ctx.beginPath();
+  ctx.ellipse(x, y + r*.32, r*.32, r*.22, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#be123c';
+  ctx.beginPath(); ctx.arc(x - r*.11, y + r*.32, r*.055, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + r*.11, y + r*.32, r*.055, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
+function drawWolf(x, y, r){
+  ctx.save();
+  const grad = ctx.createRadialGradient(x - r*.3, y - r*.3, r*.1, x, y, r);
+  grad.addColorStop(0, '#94a3b8');
+  grad.addColorStop(1, '#475569');
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = '#475569';
+  ctx.beginPath();
+  ctx.moveTo(x - r*.5, y - r*.6);
+  ctx.lineTo(x - r*.85, y - r*1.15);
+  ctx.lineTo(x - r*.25, y - r*.8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x + r*.5, y - r*.6);
+  ctx.lineTo(x + r*.85, y - r*1.15);
+  ctx.lineTo(x + r*.25, y - r*.8);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#ef4444';
+  ctx.beginPath(); ctx.arc(x - r*.28, y - r*.08, r*.14, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + r*.28, y - r*.08, r*.14, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#0f172a';
+  ctx.beginPath(); ctx.arc(x - r*.28, y - r*.08, r*.06, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + r*.28, y - r*.08, r*.06, 0, TAU); ctx.fill();
+
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath(); ctx.arc(x, y + r*.35, r*.12, 0, TAU); ctx.fill();
+
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.moveTo(x - r*.16, y + r*.42);
+  ctx.lineTo(x - r*.08, y + r*.56);
+  ctx.lineTo(x - r*.02, y + r*.42);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x + r*.02, y + r*.42);
+  ctx.lineTo(x + r*.08, y + r*.56);
+  ctx.lineTo(x + r*.16, y + r*.42);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawHunter(x, y, r){
+  ctx.save();
+
+  ctx.fillStyle = '#a16207';
+  ctx.beginPath();
+  ctx.ellipse(x, y - r*.85, r*.75, r*.22, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = '#854d0e';
+  ctx.beginPath();
+  ctx.arc(x, y - r*.95, r*.42, Math.PI, TAU);
+  ctx.fill();
+
+  ctx.fillStyle = '#fcd9b6';
+  ctx.beginPath();
+  ctx.arc(x, y - r*.55, r*.36, 0, TAU);
+  ctx.fill();
+
+  const grad = ctx.createRadialGradient(x - r*.2, y - r*.1, r*.1, x, y, r*.7);
+  grad.addColorStop(0, '#60a5fa');
+  grad.addColorStop(1, '#1d4ed8');
+  ctx.beginPath();
+  ctx.arc(x, y + r*.2, r*.65, 0, TAU);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = '#1e3a8a';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.strokeStyle = '#44403c';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x + r*.35, y + r*.05);
+  ctx.lineTo(x + r*1.0, y - r*.55);
+  ctx.stroke();
+
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath(); ctx.arc(x - r*.12, y - r*.58, r*.06, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(x + r*.12, y - r*.58, r*.06, 0, TAU); ctx.fill();
+
+  ctx.restore();
+}
+
+function drawHut(x, y, r, active, cool){
+  ctx.save();
+
+  // 冷却进度环：猎人回屋后，金色圆环逐渐走满，表示小屋可以再次唤醒猎人
+  if (!active && cool > 0){
+    const k = 1 - clamp(cool, 0, 1);
+    ctx.beginPath();
+    ctx.arc(x, y, r * 1.95, 0, TAU);
+    ctx.fillStyle = 'rgba(251,191,36,.05)';
+    ctx.fill();
+    if (k > 0.01){
+      ctx.beginPath();
+      ctx.arc(x, y, r * 1.95, -Math.PI / 2, -Math.PI / 2 + TAU * k);
+      ctx.strokeStyle = 'rgba(251,191,36,.6)';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+    }
+  }
+
+  if (active){
+    const glow = ctx.createRadialGradient(x, y, r*.5, x, y, r*2.4);
+    glow.addColorStop(0, 'rgba(251,191,36,.45)');
+    glow.addColorStop(1, 'rgba(251,191,36,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, r*2.4, 0, TAU);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#7c2d12';
+  ctx.beginPath();
+  ctx.moveTo(x, y - r*1.5);
+  ctx.lineTo(x - r*1.15, y - r*.35);
+  ctx.lineTo(x + r*1.15, y - r*.35);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#431407';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.fillStyle = '#a16207';
+  ctx.fillRect(x - r*.85, y - r*.35, r*1.7, r*1.35);
+  ctx.strokeStyle = '#431407';
+  ctx.strokeRect(x - r*.85, y - r*.35, r*1.7, r*1.35);
+
+  ctx.fillStyle = '#451a03';
+  ctx.fillRect(x - r*.22, y + r*.25, r*.44, r*.75);
+
+  ctx.fillStyle = active ? '#fde047' : '#713f12';
+  ctx.fillRect(x - r*.65, y - r*.1, r*.3, r*.3);
+  ctx.fillRect(x + r*.35, y - r*.1, r*.3, r*.3);
+
+  ctx.restore();
+}
+
+function drawObstacle(x, y, r){
+  ctx.save();
+  const grad = ctx.createRadialGradient(x - r*.3, y - r*.3, r*.1, x, y, r);
+  grad.addColorStop(0, '#334155');
+  grad.addColorStop(1, '#0f172a');
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, TAU);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(100,150,220,.4)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(100,150,220,.14)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 3; i++){
+    ctx.beginPath();
+    ctx.arc(x, y, r * (0.3 + i * 0.25), 0, TAU);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* 颜色插值：生成 rgba 字符串 */
+function mixRgba(c1, c2, k){
+  k = clamp(k, 0, 1);
+  const r = Math.round(c1[0] + (c2[0] - c1[0]) * k);
+  const g = Math.round(c1[1] + (c2[1] - c1[1]) * k);
+  const b = Math.round(c1[2] + (c2[2] - c1[2]) * k);
+  const a = (c1[3] + (c2[3] - c1[3]) * k).toFixed(3);
+  return `rgba(${r},${g},${b},${a})`;
+}
+
+/* 连接线张力：接近 r0 = 安静蓝；被拉长 = 橙（越拉越紧）；被压短 = 紫（往外推） */
+function bondTension(r, r0, active){
+  const ratio = r / Math.max(r0, 1);
+  const base = [56, 189, 248, active ? 0.68 : 0.42];
+  const w0 = active ? 2.2 : 1.6;
+
+  if (ratio >= 1){
+    const k = clamp((ratio - 1) / 0.5, 0, 1);
+    return { color: mixRgba(base, [251, 146, 60, 0.95], k), width: w0 + k * 1.2 };
+  }
+  const k = clamp((1 - ratio) / 0.4, 0, 1);
+  return { color: mixRgba(base, [167, 139, 250, 0.95], k), width: w0 + k * 1.2 };
+}
+
+/* 瞬时特效：被吃（红色冲击环）、猎人击杀（金色斜斩） */
+function drawEffects(){
+  for (const fx of state.effects){
+    const t = clamp(fx.age / fx.life, 0, 1);
+    const e = 1 - (1 - t) * (1 - t);
+    const a = 1 - t;
+    ctx.save();
+    if (fx.type === 'bite'){
+      ctx.strokeStyle = `rgba(248,113,113,${(a * .9).toFixed(3)})`;
+      ctx.lineWidth = 3 * (1 - t * .6);
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, 10 + e * 34, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(251,146,60,${(a * .8).toFixed(3)})`;
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 6; i++){
+        const ang = i * TAU / 6 + 0.4;
+        const r1 = 8 + e * 16, r2 = 14 + e * 30;
+        ctx.beginPath();
+        ctx.moveTo(fx.x + Math.cos(ang) * r1, fx.y + Math.sin(ang) * r1);
+        ctx.lineTo(fx.x + Math.cos(ang) * r2, fx.y + Math.sin(ang) * r2);
+        ctx.stroke();
+      }
+    } else if (fx.type === 'coin' || fx.type === 'gem'){
+      // 拾取：扩散环 + 向上飘的 +数值
+      const gold = fx.type === 'coin';
+      ctx.strokeStyle = gold
+        ? `rgba(253,224,71,${(a * .9).toFixed(3)})`
+        : `rgba(103,232,249,${(a * .9).toFixed(3)})`;
+      ctx.lineWidth = 2.5 * (1 - t * .5);
+      ctx.beginPath();
+      ctx.arc(fx.x, fx.y, 6 + e * (gold ? 22 : 30), 0, TAU);
+      ctx.stroke();
+      if (fx.text){
+        const ty = fx.y - 16 - e * 26;
+        ctx.font = '800 14px ui-sans-serif,system-ui';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(4,7,14,.8)';
+        ctx.strokeText(fx.text, fx.x, ty);
+        ctx.fillStyle = gold
+          ? `rgba(254,240,138,${a.toFixed(3)})`
+          : `rgba(165,243,252,${a.toFixed(3)})`;
+        ctx.fillText(fx.text, fx.x, ty);
+      }
+    } else {
+      ctx.translate(fx.x, fx.y);
+      ctx.rotate(-0.6);
+      ctx.strokeStyle = `rgba(253,224,71,${(a * .95).toFixed(3)})`;
+      ctx.lineWidth = 4 * (1 - t * .7);
+      ctx.beginPath();
+      ctx.moveTo(-26 * e, -14 * e);
+      ctx.lineTo(26 * e, 14 * e);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255,255,255,${(a * .8).toFixed(3)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12 + e * 26, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+/* 金币 / 钻石的绘制 */
+function drawPickup(c){
+  const t = performance.now() / 1000;
+  const pulse = 0.5 + 0.5 * Math.sin(t * 3 + c.phase);
+  const r = c.r;
+  ctx.save();
+
+  if (c.type === 'coin'){
+    // 外圈金色光晕
+    const glow = ctx.createRadialGradient(c.x, c.y, r * 0.4, c.x, c.y, r * 2.2);
+    glow.addColorStop(0, `rgba(251,191,36,${(0.16 + pulse * 0.12).toFixed(3)})`);
+    glow.addColorStop(1, 'rgba(251,191,36,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r * 2.2, 0, TAU);
+    ctx.fill();
+
+    const g = ctx.createRadialGradient(c.x - r * .35, c.y - r * .35, r * .1, c.x, c.y, r);
+    g.addColorStop(0, '#fef3c7');
+    g.addColorStop(.55, '#fbbf24');
+    g.addColorStop(1, '#b45309');
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r, 0, TAU);
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // 内圈压纹
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r * .58, 0, TAU);
+    ctx.strokeStyle = 'rgba(120,53,15,.6)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // 左上高光弧
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r * .68, Math.PI * 1.05, Math.PI * 1.45);
+    ctx.strokeStyle = 'rgba(255,255,255,.8)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // 环绕的十字闪光
+    const a = t * 1.6 + c.phase;
+    const sx = c.x + Math.cos(a) * r * 1.15, sy = c.y + Math.sin(a) * r * 1.15;
+    const s = 2.2 + pulse * 1.4;
+    ctx.strokeStyle = `rgba(255,251,235,${(0.5 + pulse * 0.45).toFixed(3)})`;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(sx - s, sy); ctx.lineTo(sx + s, sy);
+    ctx.moveTo(sx, sy - s); ctx.lineTo(sx, sy + s);
+    ctx.stroke();
+  } else {
+    // 钻石：青色光晕 + 菱形宝石
+    const glow = ctx.createRadialGradient(c.x, c.y, r * 0.3, c.x, c.y, r * 2.3);
+    glow.addColorStop(0, `rgba(103,232,249,${(0.18 + pulse * 0.14).toFixed(3)})`);
+    glow.addColorStop(1, 'rgba(103,232,249,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r * 2.3, 0, TAU);
+    ctx.fill();
+
+    const g = ctx.createLinearGradient(c.x - r, c.y - r, c.x + r, c.y + r);
+    g.addColorStop(0, '#cffafe');
+    g.addColorStop(.5, '#22d3ee');
+    g.addColorStop(1, '#6366f1');
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y - r * 1.2);
+    ctx.lineTo(c.x + r * .9, c.y);
+    ctx.lineTo(c.x, c.y + r * 1.2);
+    ctx.lineTo(c.x - r * .9, c.y);
+    ctx.closePath();
+    ctx.fillStyle = g;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.85)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // 切面线
+    ctx.beginPath();
+    ctx.moveTo(c.x - r * .9, c.y); ctx.lineTo(c.x + r * .9, c.y);
+    ctx.moveTo(c.x, c.y - r * 1.2); ctx.lineTo(c.x - r * .3, c.y); ctx.lineTo(c.x, c.y + r * 1.2);
+    ctx.strokeStyle = 'rgba(255,255,255,.45)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // 右上角十字星闪烁
+    const s = 3 + pulse * 2.5;
+    const sx = c.x + r * .9, sy = c.y - r * .95;
+    ctx.strokeStyle = `rgba(255,255,255,${(0.55 + pulse * 0.4).toFixed(3)})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(sx - s, sy); ctx.lineTo(sx + s, sy);
+    ctx.moveTo(sx, sy - s); ctx.lineTo(sx, sy + s);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/* 单条连接的控制层：落点刻度 → 圆点 → 方向箭头 → r0 数值 → × */
+function drawBondControl(b, A, B){
+  const dx = B.x - A.x, dy = B.y - A.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+  const cp = controlPos(b);
+  const isDrag = !!(state.drag && state.drag.bond === b);
+
+  // r0 在连线上的落点刻度：把圆点的“杆”接到这里，直观看出调的是哪段距离
+  const tx = A.x + ux * b.r0, ty = A.y + uy * b.r0;
+  ctx.beginPath();
+  ctx.moveTo(tx, ty);
+  ctx.lineTo(cp.x, cp.y);
+  ctx.strokeStyle = isDrag ? 'rgba(125,211,252,.6)' : 'rgba(120,170,255,.26)';
+  ctx.lineWidth = isDrag ? 1.4 : 1;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(tx, ty, 3.2, 0, TAU);
+  ctx.fillStyle = isDrag ? '#7dd3fc' : 'rgba(125,211,252,.75)';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(cp.x, cp.y, isDrag ? 10 : 8, 0, TAU);
+  ctx.fillStyle = isDrag ? '#7dd3fc' : '#38bdf8';
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+
+  ctx.save();
+  ctx.translate(cp.x, cp.y);
+  ctx.rotate(Math.atan2(dy, dx));
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  ctx.beginPath();
+  ctx.moveTo(4, 0);
+  ctx.lineTo(-2, 3.5);
+  ctx.lineTo(-2, -3.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // 拖动时显示当前 r0 数值
+  if (isDrag){
+    const label = String(Math.round(b.r0));
+    ctx.save();
+    ctx.font = '700 11px ui-sans-serif,system-ui';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(4,7,14,.85)';
+    ctx.strokeText(label, cp.x, cp.y - 17);
+    ctx.fillStyle = '#bfe4ff';
+    ctx.fillText(label, cp.x, cp.y - 17);
+    ctx.restore();
+  }
+
+  const db = deleteBtnPos(b);
+  if (db){
+    const pressed = !!(state.deletePress && state.deletePress.bond === b);
+    const dr = CFG.DEL_R + (pressed ? 2 : 0);
+
+    if (pressed){
+      // 按住待删除时外圈高亮，松手前还有反悔机会
+      ctx.beginPath();
+      ctx.arc(db.x, db.y, dr + 5, 0, TAU);
+      ctx.strokeStyle = 'rgba(255,255,255,.5)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    ctx.beginPath();
+    ctx.arc(db.x, db.y, dr, 0, TAU);
+    ctx.fillStyle = pressed ? '#ef4444' : 'rgba(248,113,113,.92)';
+    ctx.fill();
+    ctx.strokeStyle = pressed ? '#fff' : 'rgba(255,255,255,.85)';
+    ctx.lineWidth = pressed ? 2.4 : 1.6;
+    ctx.stroke();
+
+    const k = pressed ? 6 : 5;
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(db.x - k, db.y - k);
+    ctx.lineTo(db.x + k, db.y + k);
+    ctx.moveTo(db.x + k, db.y - k);
+    ctx.lineTo(db.x - k, db.y + k);
+    ctx.stroke();
+  }
+}
+
+function render(){
+  const g = ctx.createRadialGradient(W/2, H/2, 0, W/2, H/2, Math.max(W, H) * .8);
+  g.addColorStop(0, '#0a1222');
+  g.addColorStop(1, '#04070e');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  // 暂停压暗放在场景层之下：控制点、圆点保持明亮好操作
+  if (state.paused){
+    ctx.fillStyle = 'rgba(4,7,14,.22)';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  for (const p of state.pastures){
+    let hasCow = false;
+    for (const e of state.entities){
+      if (e.type === 'cow' && e.alive && Math.hypot(e.x - p.x, e.y - p.y) < p.r){
+        hasCow = true; break;
+      }
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, TAU);
+    ctx.strokeStyle = hasCow ? 'rgba(52,211,153,.85)' : 'rgba(52,211,153,.38)';
+    ctx.lineWidth = hasCow ? 3 : 2;
+    ctx.setLineDash([8, 7]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = hasCow ? 'rgba(52,211,153,.14)' : 'rgba(52,211,153,.05)';
+    ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.font = '600 10px ui-sans-serif,system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = hasCow ? 'rgba(52,211,153,.85)' : 'rgba(52,211,153,.45)';
+    ctx.fillText('牧场', p.x, p.y - p.r - 8);
+    ctx.restore();
+  }
+
+  for (const o of state.obstacles) drawObstacle(o.x, o.y, o.r);
+
+  for (const hut of state.huts) drawHut(hut.x, hut.y, hut.r, hut.hunterActive, hut.rest / CFG.HUNTER_REST);
+
+  // 金币与钻石（画在牛与连线之下，被牛踩到时自然被盖住）
+  for (const c of state.coins){
+    if (!c.taken) drawPickup(c);
+  }
+
+  // 连接线：按张力着色（安静蓝 → 拉紧橙 / 压短紫）
+  for (const b of state.bonds){
+    if (!bondAlive(b)) continue;
+    const A = getEntity(b.a);
+    const B = getEntity(b.b);
+    const r = Math.hypot(B.x - A.x, B.y - A.y) || 1e-6;
+    const tn = bondTension(r, b.r0, !!(state.drag && state.drag.bond === b));
+
+    ctx.beginPath();
+    ctx.moveTo(A.x, A.y);
+    ctx.lineTo(B.x, B.y);
+    ctx.strokeStyle = tn.color;
+    ctx.lineWidth = tn.width;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.lineCap = 'butt';
+  }
+
+  // 牛、狼、猎人（画在连线之上）
+  for (const e of state.entities){
+    if (!e.alive) continue;
+    if (e.type === 'cow') drawCow(e.x, e.y, e.r, isCowSafe(e));
+  }
+  for (const e of state.entities){
+    if (!e.alive) continue;
+    if (e.type === 'wolf') drawWolf(e.x, e.y, e.r);
+  }
+  for (const h of state.hunters){
+    drawHunter(h.x, h.y, h.r);
+    if (h.state === 'waking'){
+      // 出屋前摇的蓄力环
+      const k = 1 - clamp(h.wake / CFG.HUNTER_WAKE, 0, 1);
+      ctx.beginPath();
+      ctx.arc(h.x, h.y, h.r + 8 + k * 10, 0, TAU);
+      ctx.strokeStyle = `rgba(253,224,71,${(0.15 + k * 0.55).toFixed(3)})`;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+  }
+
+  // 瞬时特效（被吃 / 击杀）
+  drawEffects();
+
+  // 选中高亮
+  if (state.sel && state.sel.alive){
+    const t = performance.now() / 1000;
+    const pulse = .5 + .5 * Math.sin(t * 4);
+    ctx.beginPath();
+    ctx.arc(state.sel.x, state.sel.y, state.sel.r + 8 + pulse * 2, 0, TAU);
+    ctx.strokeStyle = `rgba(120,215,255,${.4 + pulse * .5})`;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+  }
+
+  // 连接控制点画在最上层：牛走到圆点上也不会把按钮盖住
+  for (const b of state.bonds){
+    if (!bondAlive(b)) continue;
+    drawBondControl(b, getEntity(b.a), getEntity(b.b));
+  }
+}
+
+/* ============================================================
+   交互
+   ============================================================ */
+function pickEntity(x, y){
+  let best = null, bd = Infinity;
+  for (const e of state.entities){
+    if (!e.alive) continue;
+    const d = Math.hypot(e.x - x, e.y - y);
+    if (d < e.r + CFG.PICK_PAD && d < bd){
+      bd = d; best = e;
+    }
+  }
+  return best;
+}
+
+function pointerDown(e){
+  e.preventDefault();
+  if (state.done || state.failed) return;
+  if (state.drag || state.deletePress) return;   // 已有手指在操作，忽略第二根手指
+
+  state.paused = true;
+  setStat('暂停中', 'pause');
+
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+
+  const hit = pickBondAction(x, y);
+
+  if (hit && hit.kind === 'delete'){
+    // × 不再“按下即删”：按下只进入待删除状态，原地松手才真正删除，
+    // 按住后手指移开（或滑动）即取消。
+    state.deletePress = { bond: hit.bond, x, y, pointerId: e.pointerId };
+    canvas.setPointerCapture(e.pointerId);
+    setTip('松开手指删除这条连接，移开则取消');
+    return;
+  }
+
+  if (hit && hit.kind === 'control'){
+    state.drag = { bond: hit.bond, pointerId: e.pointerId };
+    canvas.setPointerCapture(e.pointerId);
+    setTip('拖动圆点调整距离，点 × 删除连接');
+    return;
+  }
+
+  const ent = pickEntity(x, y);
+  if (!ent){
+    state.sel = null;
+    setTip('点击两个物体建立连接');
+    return;
+  }
+
+  if (state.sel === null){
+    state.sel = ent;
+    setTip('再点一个物体建立连接');
+  } else if (state.sel === ent){
+    state.sel = null;
+    setTip('点击两个物体建立连接');
+  } else {
+    const ia = state.sel.id;
+    const ib = ent.id;
+    const exists = state.bonds.find(b =>
+      (b.a === ia && b.b === ib) || (b.a === ib && b.b === ia)
+    );
+    if (!exists){
+      const A = state.sel, B = ent;
+      const dist = Math.hypot(B.x - A.x, B.y - A.y);
+      state.bonds.push({
+        a: ia, b: ib,
+        r0: clamp(dist * .7, CFG.R0_MIN, CFG.R0_MAX),
+      });
+      setTip('连接建立。拖动圆点调距离，点 × 删除');
+    }
+    state.sel = null;
+  }
+}
+
+function pointerMove(e){
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+
+  if (state.deletePress){
+    if (e.pointerId !== state.deletePress.pointerId) return;
+    e.preventDefault();
+    const p = state.deletePress;
+    if (Math.hypot(x - p.x, y - p.y) > CFG.DEL_SLOP){
+      state.deletePress = null;
+      setTip('已取消删除 · 拖动圆点调整距离，点 × 删除连接');
+    }
+    return;
+  }
+
+  if (!state.drag) return;
+  if (e.pointerId !== state.drag.pointerId) return;
+  e.preventDefault();
+
+  const b = state.drag.bond;
+  const A = getEntity(b.a);
+  const B = getEntity(b.b);
+  if (!A || !B) return;
+
+  const dx = B.x - A.x, dy = B.y - A.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+
+  const proj = (x - A.x) * ux + (y - A.y) * uy;
+  b.r0 = clamp(proj, CFG.R0_MIN, CFG.R0_MAX);
+}
+
+function pointerUp(e){
+  if (state.deletePress){
+    if (e && e.pointerId !== state.deletePress.pointerId) return;
+    const p = state.deletePress;
+    state.deletePress = null;
+
+    if (e && e.type === 'pointercancel'){
+      setTip('已取消删除 · 拖动圆点调整距离，点 × 删除连接');
+    } else {
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      // 只有手指基本没动、且松开时仍停在 × 附近，才真正删除
+      const moved = Math.hypot(x - p.x, y - p.y);
+      const db = deleteBtnPos(p.bond);
+      const stillOn = db && Math.hypot(db.x - x, db.y - y) <= CFG.DEL_PAD;
+
+      if (moved <= CFG.DEL_SLOP && stillOn && state.bonds.includes(p.bond)){
+        state.bonds = state.bonds.filter(b => b !== p.bond);
+        state.sel = null;
+        state.lastDeleted = p.bond;
+        updateUndoBtn();
+        setTip('已删除 · 可点「撤销删除」恢复');
+      } else {
+        setTip('已取消删除 · 拖动圆点调整距离，点 × 删除连接');
+      }
+    }
+  }
+
+  if (state.drag && e && e.pointerId !== state.drag.pointerId) return;
+
+  if (state.paused){
+    state.paused = false;
+    if (!state.done && !state.failed) setStat('演化中');
+  }
+  state.drag = null;
+}
+
+canvas.addEventListener('pointerdown', pointerDown, { passive: false });
+canvas.addEventListener('pointermove', pointerMove, { passive: false });
+canvas.addEventListener('pointerup', pointerUp);
+canvas.addEventListener('pointercancel', pointerUp);
+
+/* ============================================================
+   按钮
+   ============================================================ */
+document.getElementById('restart').addEventListener('click', () => {
+  loadLevel(state.level);
+});
+
+document.getElementById('undo').addEventListener('click', () => {
+  const b = state.lastDeleted;
+  if (!b || state.done || state.failed) return;
+
+  const A = getEntity(b.a), B = getEntity(b.b);
+  if (!A || !B || !A.alive || !B.alive){
+    state.lastDeleted = null;
+    updateUndoBtn();
+    setTip('连接的一端已经不在了，无法撤销');
+    return;
+  }
+  const exists = state.bonds.some(x =>
+    (x.a === b.a && x.b === b.b) || (x.a === b.b && x.b === b.a));
+  if (!exists) state.bonds.push(b);
+
+  state.lastDeleted = null;
+  updateUndoBtn();
+  setTip('已恢复这条连接');
+});
+
+document.getElementById('next').addEventListener('click', () => {
+  if (state.failed){
+    loadLevel(state.level);
+    return;
+  }
+  const next = state.level + 1;
+  loadLevel(next < LEVELS.length ? next : 0);
+});
+
+/* ============================================================
+   主循环
+   ============================================================ */
+let last = 0;
+
+function loop(t){
+  requestAnimationFrame(loop);
+
+  const now = t / 1000;
+  if (!last) last = now;
+  let dt = now - last;
+  last = now;
+  if (dt > .08) dt = .08;
+
+  // 特效按真实时间推进（暂停/通关后也能自然播完）
+  if (state.effects.length){
+    for (const fx of state.effects) fx.age += dt;
+    state.effects = state.effects.filter(fx => fx.age < fx.life);
+  }
+
+  if (!state.paused && !state.done && !state.failed){
+    let acc = dt;
+    let guard = 0;
+    while (acc >= CFG.FIXED_DT && guard < 8){
+      step(CFG.FIXED_DT);
+      acc -= CFG.FIXED_DT;
+      guard++;
+    }
+  }
+
+  render();
+}
+
+loadLevel(0);
+requestAnimationFrame(loop);
+
+})();
+</script>
+</body>
+</html>
